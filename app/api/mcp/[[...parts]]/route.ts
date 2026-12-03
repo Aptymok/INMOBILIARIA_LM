@@ -14,7 +14,7 @@ const rand=()=>randomBytes(32).toString("base64url");
 const headers={"Cache-Control":"no-store"};
 function json(d:unknown,status=200,extra:Record<string,string>={}){return NextResponse.json(d,{status,headers:{...headers,...extra}})}
 function origin(){const s=process.env.LM_MCP_ORIGIN||"";try{const u=new URL(s);if(u.origin!==s||!(u.protocol==="https:"||(u.protocol==="http:"&&u.hostname==="127.0.0.1"&&process.env.LM_MCP_TEST==="1")))return "";return s}catch{return ""}}
-function enabled(){return process.env.LM_MCP_ENABLED==="1"&&!!origin()&&!!process.env.ADMIN_USER&&!!process.env.ADMIN_PASSWORD&&process.env.ADMIN_PASSWORD!=="CHANGE_ME_LONG_RANDOM_SECRET"}
+function enabled(){return process.env.LM_MCP_ENABLED==="1"&&!!origin()&&!!process.env.DATABASE_URL&&!!process.env.ADMIN_USER&&!!process.env.ADMIN_PASSWORD&&process.env.ADMIN_PASSWORD!=="CHANGE_ME_LONG_RANDOM_SECRET"}
 function obj(v:unknown):v is Record<string,unknown>{return !!v&&typeof v==="object"&&!Array.isArray(v)}
 function str(v:unknown,max:number){if(typeof v!=="string"||!v.trim()||v.length>max)throw Error("Campo requerido o inválido");return v}
 function esc(s:string){return s.replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]!))}
