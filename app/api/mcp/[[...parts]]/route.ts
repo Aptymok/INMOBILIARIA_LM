@@ -19,8 +19,9 @@ function obj(v:unknown):v is Record<string,unknown>{return !!v&&typeof v==="obje
 function str(v:unknown,max:number){if(typeof v!=="string"||!v.trim()||v.length>max)throw Error("Campo requerido o inválido");return v}
 function esc(s:string){return s.replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]!))}
 function path(req:NextRequest){return req.nextUrl.pathname.replace(/^\/api\/mcp\/?/,"")}
-function resource(){return origin()+"/api/mcp"}
-function unauthorized(){return json({error:"invalid_token"},401,{"WWW-Authenticate":'Bearer resource_metadata="'+origin()+'/.well-known/oauth-protected-resource/api/mcp", scope="'+scope+'"'})}
+function resource(){return origin()}
+function unauthorized(){return json({error:"invalid_token"},401,{"WWW-Authenticate":'Bearer resource_metadata="'+origin()+'/.well-known/oauth-protected-resource", scope="'+scope+'"'})}
+function unauthorizedRpc(id:unknown){const challenge='Bearer resource_metadata="'+origin()+'/.well-known/oauth-protected-resource", error="invalid_token", error_description="Sign in to LM HUB to use this tool"';return NextResponse.json({jsonrpc:"2.0",id,result:{content:[{type:"text",text:"Authentication required. Connect your LM account to use this tool."}],_meta:{"mcp/www_authenticate":[challenge]},isError:true}},{headers:{...headers,"WWW-Authenticate":challenge}})}
 function adminRequired(){return new NextResponse("Autenticación requerida para autorizar LM HUB.",{status:401,headers:{...headers,"WWW-Authenticate":'Basic realm="LM HUB authorization"',"Cache-Control":"no-store"}})}
 function basicAuth(req:NextRequest){const value=req.headers.get("authorization")||"";if(!value.startsWith("Basic "))return false;try{const raw=Buffer.from(value.slice(6),"base64").toString("utf8"),i=raw.indexOf(":");if(i<0)return false;const user=createHash("sha256").update(raw.slice(0,i)).digest(),pass=createHash("sha256").update(raw.slice(i+1)).digest();return timingSafeEqual(user,createHash("sha256").update(process.env.ADMIN_USER||"").digest())&&timingSafeEqual(pass,createHash("sha256").update(process.env.ADMIN_PASSWORD||"").digest())&&Boolean(process.env.ADMIN_USER)&&Boolean(process.env.ADMIN_PASSWORD)}catch{return false}}
 async function auth(req:NextRequest){const a=req.headers.get("authorization")||"";if(!/^Bearer [A-Za-z0-9_-]{43}$/.test(a))return null;const q=await db().query("SELECT actor FROM lm_mcp_tokens WHERE hash=$1 AND resource=$2 AND token_type='access' AND expires_at>now()",[hash(a.slice(7)),resource()]);return q.rows[0]?.actor===process.env.ADMIN_USER?q.rows[0].actor as string:null}
@@ -50,14 +51,15 @@ export async function GET(req:NextRequest){
 }
 const schema=(properties:Record<string,unknown>,required:string[]=[])=>({type:"object",properties,required,additionalProperties:false});
 const text={type:"string"};
+const protectedMeta={securitySchemes:[{type:"oauth2",scopes:[scope]}]};
 const tools=[
- {name:"lm_resumen",description:"Lee el estado operativo de LM: inventario por estado, pendientes de agenda agregados, casos ficticios y reportes. No contiene datos personales.",inputSchema:schema({}),annotations:{readOnlyHint:true}},
+ {name:"lm_resumen",description:"Lee el estado operativo de LM: inventario por estado, pendientes de agenda agregados, casos ficticios y reportes. No contiene datos personales.",inputSchema:schema({}),annotations:{readOnlyHint:true},_meta:protectedMeta},
  {name:"lm_inventario",description:"Consulta hasta 50 inmuebles registrados, sin notas privadas ni datos de contacto. Disponibilidad declarada, no confirmada.",inputSchema:schema({municipio:text,operacion:{type:"string",enum:["sale","rent"]},presupuesto:{type:"number",minimum:0}}),annotations:{readOnlyHint:true}},
  {name:"lm_casos_demo",description:"Lista casos comerciales ficticios y próximas acciones declaradas. No consultar expedientes reales.",inputSchema:schema({}),annotations:{readOnlyHint:true}},
  {name:"lm_excel_equipo",description:"Lee la última hoja Excel importada y agrupa la actividad declarada por responsable y estado. Solo devuelve las columnas mapeadas; nunca devuelve el resto de las celdas.",inputSchema:schema({}),annotations:{readOnlyHint:true}},
  {name:"lm_excel_pendientes",description:"Consulta las actividades y estados registrados en la última hoja Excel importada. Devuelve el texto original y responsable declarado; no interpreta por sí solo si una tarea está vencida.",inputSchema:schema({limite:{type:"integer",minimum:1,maximum:100}}),annotations:{readOnlyHint:true}},
  {name:"lm_campanas",description:"Consulta borradores y campañas de redes sociales registrados en LM. Estado programado es intención de calendario, no publicación automática.",inputSchema:schema({estado:{type:"string",enum:["draft","approved","scheduled","published","paused"]}}),annotations:{readOnlyHint:true}},
- {name:"lm_crear_campana",description:"Guarda una propuesta de campaña como borrador pendiente de revisión humana. No publica, programa ni envía contenido. Usa fuentes verificables y un UUID único por operación.",inputSchema:schema({operacion_id:text,titulo:text,canal:{type:"string",enum:["instagram","facebook","tiktok","whatsapp","linkedin","other"]},objetivo:text,contenido:text,responsable:text,fecha_sugerida:text,fuentes:{type:"array",items:text,maxItems:20},confirmado:{type:"boolean"}},["operacion_id","titulo","canal","objetivo","contenido","fuentes","confirmado"]),annotations:{readOnlyHint:false,destructiveHint:false,idempotentHint:true,openWorldHint:false}},
+ {name:"lm_crear_campana",description:"Guarda una propuesta de campaña como borrador pendiente de revisión humana. No publica, programa ni envía contenido. Usa fuentes verificables y un UUID único por operación.",inputSchema:schema({operacion_id:text,titulo:text,canal:{type:"string",enum:["instagram","facebook","tiktok","whatsapp","linkedin","other"]},objetivo:text,contenido:text,responsable:text,fecha_sugerida:text,fuentes:{type:"array",items:text,maxItems:20},confirmado:{type:"boolean"}},["operacion_id","titulo","canal","objetivo","contenido","fuentes","confirmado"]),annotations:{readOnlyHint:false,destructiveHint:false,idempotentHint:true,openWorldHint:false},_meta:protectedMeta},
  {name:"lm_reportes",description:"Consulta reportes guardados por GPT o Claude, identificados como propuestas no verificadas.",inputSchema:schema({tipo:{type:"string",enum:kinds}}),annotations:{readOnlyHint:true}},
  {name:"lm_guardar_reporte",description:"Guarda un borrador de casas, campañas, pendientes, estrategia o respuestas solicitado por Luis. Usa fuentes públicas con fecha y separa hechos, inferencias y acciones propuestas. No envía, publica ni modifica inventario. Confirma intención humana y usa UUID único por operación.",inputSchema:schema({operacion_id:text,tipo:{type:"string",enum:kinds},titulo:text,contenido:text,fuentes:{type:"array",items:{type:"string"},maxItems:30},confirmado:{type:"boolean"}},["operacion_id","tipo","titulo","contenido","fuentes","confirmado"]),annotations:{readOnlyHint:false,destructiveHint:false,idempotentHint:true,openWorldHint:false}}
 ];
@@ -144,10 +146,11 @@ export async function POST(req:NextRequest){
  }
  if(p!=="")return json({error:"not_found"},404);
  const requestOrigin=req.headers.get("origin");if(requestOrigin&&!["https://chatgpt.com","https://claude.ai",origin()].includes(requestOrigin))return json({error:"Origin not allowed"},403);
- const actor=await auth(req);if(!actor)return unauthorized();
  const raw=await req.text();if(raw.length>100000)return json({error:"request_too_large"},413);
  const d=JSON.parse(raw);if(!obj(d)||d.jsonrpc!=="2.0"||typeof d.method!=="string")return json({jsonrpc:"2.0",id:null,error:{code:-32600,message:"Invalid request"}},400);
  if(d.id===undefined)return new Response(null,{status:202,headers});
+ const actor=await auth(req);
+ if(d.method==="tools/call"&&!actor)return unauthorizedRpc(d.id);
  const versions=["2024-11-05","2025-03-26","2025-06-18","2025-11-25"];
  const requested=obj(d.params)?d.params.protocolVersion:null;
  const negotiated=d.method==="initialize"?(versions.includes(String(requested))?String(requested):"2025-06-18"):(req.headers.get("MCP-Protocol-Version")||"2025-03-26");
@@ -156,7 +159,7 @@ export async function POST(req:NextRequest){
  if(d.method==="initialize")return ok({protocolVersion:negotiated,capabilities:{tools:{}},serverInfo:{name:"LM HUB",version:"0.1.0"},instructions:"LM independiente. Usa tus propias capacidades de investigación. No inventes fuentes. Guarda solo borradores ficticios autorizados; nunca publiques ni envíes mensajes."})}
  if(d.method==="ping")return ok({});
  if(d.method==="tools/list")return ok({tools});
- if(d.method==="tools/call"){const params=obj(d.params)?d.params:{},args=obj(params.arguments)?params.arguments:{};try{const result=await call(str(params.name,100),args,actor);return ok({content:[{type:"text",text:JSON.stringify(result)}],structuredContent:result})}catch(e){return ok({isError:true,content:[{type:"text",text:e instanceof Error&&e.message.length<160?e.message:"No se completó la herramienta."}]})}}
+ if(d.method==="tools/call"){const params=obj(d.params)?d.params:{},args=obj(params.arguments)?params.arguments:{};try{const result=await call(str(params.name,100),args,actor||"anonymous");return ok({content:[{type:"text",text:JSON.stringify(result)}],structuredContent:result})}catch(e){return ok({isError:true,content:[{type:"text",text:e instanceof Error&&e.message.length<160?e.message:"No se completó la herramienta."}]})}}
  return json({jsonrpc:"2.0",id:d.id,error:{code:-32601,message:"Method not found"}});
  }catch{return json({error:"LM no pudo completar la solicitud; comprueba configuración y migraciones"},503)}
 }
