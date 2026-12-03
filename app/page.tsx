@@ -6,9 +6,22 @@ type Book={file:File|null;name:string;sheets:Sheet[];importedId?:string};
 const empty:Cell={text:"",formula:""};
 const norm=(s:string)=>s.normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLowerCase().trim();
 const col=(n:number)=>{let out="";for(n++;n>0;n=Math.floor((n-1)/26))out=String.fromCharCode(65+(n-1)%26)+out;return out};
-const roles={owner:["responsable","asesor","agente","ejecutivo","encargado","colaborador","empleado","vendedor","asignado"],status:["estado","estatus","status","situacion","avance"],task:["actividad","tarea","gestion","seguimiento","pendiente","operacion","accion"]};
-type Mapping={owner:number;status:number;task:number};
-const defaultMap:Mapping={owner:-1,status:-1,task:-1};
+const roles={
+ owner:["responsable","asesor","agente","ejecutivo","encargado","colaborador","empleado","vendedor","asignado"],
+ status:["estado","estatus","status","situacion","avance"],
+ task:["actividad","tarea","gestion","seguimiento","pendiente","operacion","accion"],
+ propertyCode:["clave inmueble","codigo inmueble","clave","codigo","referencia","id inmueble"],
+ propertyTitle:["nombre inmueble","nombre propiedad","inmueble","propiedad","titulo","descripcion"],
+ municipality:["municipio","ciudad","localidad","municipalidad"],
+ neighborhood:["colonia","fraccionamiento","zona","sector","barrio"],
+ category:["tipo de inmueble","tipo inmueble","tipo propiedad","categoria","tipo"],
+ operation:["tipo operacion","operacion","venta","renta"],
+ price:["precio de venta","renta mensual","precio","valor","monto","importe"],
+ propertyStatus:["disponibilidad","estado inmueble","estatus inmueble","situacion inmueble","disponible"]
+};
+type Mapping={owner:number;status:number;task:number;propertyCode:number;propertyTitle:number;municipality:number;neighborhood:number;category:number;operation:number;price:number;propertyStatus:number};
+const defaultMap:Mapping={owner:-1,status:-1,task:-1,propertyCode:-1,propertyTitle:-1,municipality:-1,neighborhood:-1,category:-1,operation:-1,price:-1,propertyStatus:-1};
+const mappingLabels:Record<keyof Mapping,string>={owner:"Responsable",status:"Estado de actividad",task:"Actividad / tarea",propertyCode:"Clave de inmueble",propertyTitle:"Nombre del inmueble",municipality:"Municipio / ciudad",neighborhood:"Colonia / zona",category:"Tipo de inmueble",operation:"Venta / renta",price:"Precio",propertyStatus:"Disponibilidad del inmueble"};
 function suggest(row:Cell[]):Mapping{
  const result={...defaultMap};
  for(const key of Object.keys(roles) as (keyof Mapping)[]){
@@ -54,7 +67,7 @@ export default function Hub(){
    for(let y=0;y<imp.header_row;y++)grid.push(blank());
    grid[imp.header_row-1]=imp.headers.map((v:string)=>({text:v,formula:""}));
    for(const row of all){const cells=(row.row_data as Cell[]).slice(0,width);while(cells.length<width)cells.push({text:"",formula:""});while(grid.length<row.row_number)grid.push(blank());grid[row.row_number-1]=cells}
-   const loaded:Sheet={name:imp.sheet_name,rows:grid,width,hidden:false};setBook({file:null,name:imp.filename,sheets:[loaded],importedId:id});setSheetIndex(0);setHeader(imp.header_row);setMap(imp.mapping as Mapping);setConfirmed(true);setPersistConsent(false);setPersistMessage("Copia recuperada desde la base de LM. Los valores se muestran tal como se importaron.");setQuery("");setPerson("");setPage(0);
+   const loaded:Sheet={name:imp.sheet_name,rows:grid,width,hidden:false};setBook({file:null,name:imp.filename,sheets:[loaded],importedId:id});setSheetIndex(0);setHeader(imp.header_row);setMap({...defaultMap,...imp.mapping} as Mapping);setConfirmed(true);setPersistConsent(false);setPersistMessage("Copia recuperada desde la base de LM. Los valores se muestran tal como se importaron.");setQuery("");setPerson("");setPage(0);
   }catch(e){setError(e instanceof Error?e.message:String(e))}finally{setBusy(false)}
  }
  async function read(file:File){
