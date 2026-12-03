@@ -83,14 +83,14 @@ async function call(name:string,a:Record<string,unknown>,actor:string){
   return {hoja:latest.rows[0],equipo:grouped.rows,nota:"Agrupación literal de las columnas que Luis confirmó. No mide productividad ni desempeño."}
  }
  if(name==="lm_excel_propiedades"){
-  const latest=await pool.query("SELECT id,filename,sheet_name,row_count,completed_at FROM excel_imports WHERE status='ready' ORDER BY completed_at DESC LIMIT 1");
+  const latest=await pool.query("SELECT i.id,i.filename,i.sheet_name,i.row_count,i.completed_at FROM excel_imports i WHERE i.status='ready' AND EXISTS(SELECT 1 FROM excel_import_rows x WHERE x.import_id=i.id AND (NULLIF(x.mapped_property_code,'') IS NOT NULL OR NULLIF(x.mapped_property_title,'') IS NOT NULL)) ORDER BY i.completed_at DESC LIMIT 1");
   if(!latest.rows.length)return {hoja:null,propiedades:[],nota:"No hay una hoja Excel persistida."};
   const limit=typeof a.limite==="number"&&Number.isInteger(a.limite)?Math.max(1,Math.min(100,a.limite)):50;
   const q=await pool.query("SELECT row_number,COALESCE(mapped_property_code,'') AS clave,COALESCE(mapped_property_title,'') AS nombre,COALESCE(mapped_municipality,'') AS municipio,COALESCE(mapped_neighborhood,'') AS colonia,COALESCE(mapped_category,'') AS tipo,COALESCE(mapped_operation,'') AS operacion,COALESCE(mapped_price,'') AS precio_texto,COALESCE(mapped_property_status,'') AS disponibilidad FROM excel_import_rows WHERE import_id=$1 AND (NULLIF(mapped_property_code,'') IS NOT NULL OR NULLIF(mapped_property_title,'') IS NOT NULL) ORDER BY row_number LIMIT $2",[latest.rows[0].id,limit]);
   return {hoja:latest.rows[0],propiedades:q.rows,nota:"Datos copiados de Excel, sin verificación de existencia, titularidad, disponibilidad o precio vigente."}
  }
  if(name==="lm_excel_pendientes"){
-  const latest=await pool.query("SELECT id,filename,sheet_name,row_count,completed_at FROM excel_imports WHERE status='ready' ORDER BY completed_at DESC LIMIT 1");
+  const latest=await pool.query("SELECT i.id,i.filename,i.sheet_name,i.row_count,i.completed_at FROM excel_imports i WHERE i.status='ready' AND EXISTS(SELECT 1 FROM excel_import_rows x WHERE x.import_id=i.id AND (NULLIF(x.mapped_owner,'') IS NOT NULL OR NULLIF(x.mapped_task,'') IS NOT NULL)) ORDER BY i.completed_at DESC LIMIT 1");
   if(!latest.rows.length)return {hoja:null,actividades:[],pendientes_probables:[],nota:"No hay una hoja Excel persistida."};
   const limit=typeof a.limite==="number"&&Number.isInteger(a.limite)?Math.max(1,Math.min(100,a.limite)):50;
   const rows=await pool.query("SELECT row_number,COALESCE(mapped_owner,'') AS responsable,COALESCE(mapped_status,'') AS estado,COALESCE(mapped_task,'') AS actividad FROM excel_import_rows WHERE import_id=$1 AND NULLIF(mapped_task,'') IS NOT NULL ORDER BY row_number LIMIT $2",[latest.rows[0].id,limit]);
