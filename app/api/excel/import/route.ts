@@ -22,6 +22,7 @@ export async function GET(req:NextRequest){
  }catch{return json({error:"No se pudo consultar la importación"},503)}
 }
 export async function POST(req:NextRequest){
+ const origin=req.headers.get("origin");if(!origin||origin!==req.nextUrl.origin)return json({error:"Origen no autorizado"},403);
  let d:Record<string,unknown>;
  try{const v=await readBody(req);if(!obj(v))return json({error:"Solicitud inválida"},400);d=v}catch(e){return json({error:e instanceof Error?e.message:"JSON inválido"},400)}
  const action=d.action;
