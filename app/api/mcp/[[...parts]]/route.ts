@@ -1,0 +1,89 @@
+import {NextRequest,NextResponse} from "next/server";
+import {createHash,randomBytes,randomUUID} from "node:crypto";
+import {db} from "@/lib/db";
+export const runtime="nodejs";
+export const dynamic="force-dynamic";
+const scope="lm:demo";
+const kinds=["casas","campanas","pendientes","estrategia","respuestas"];
+const callbacks=new Set(["https://chatgpt.com/connector_platform_oauth_redirect","https://claude.ai/api/mcp/auth_callback"]);
+const uuid=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const hash=(s:string)=>createHash("sha256").update(s).digest("hex");
+const rand=()=>randomBytes(32).toString("base64url");
+const headers={"Cache-Control":"no-store"};
+function json(d:unknown,status=200,extra:Record<string,string>={}){return NextResponse.json(d,{status,headers:{...headers,...extra}})}
+function origin(){const s=process.env.LM_MCP_ORIGIN||"";try{const u=new URL(s);if(u.origin!==s||!(u.protocol==="https:"||(u.protocol==="http:"&&u.hostname==="127.0.0.1"&&process.env.LM_MCP_TEST==="1")))return "";return s}catch{return ""}}
+function enabled(){return process.env.LM_MCP_ENABLED==="1"&&!!origin()&&!!process.env.ADMIN_USER&&!!process.env.ADMIN_PASSWORD&&process.env.ADMIN_PASSWORD!=="CHANGE_ME_LONG_RANDOM_SECRET"}
+function obj(v:unknown):v is Record<string,unknown>{return !!v&&typeof v==="object"&&!Array.isArray(v)}
+function str(v:unknown,max:number){if(typeof v!=="string"||!v.trim()||v.length>max)throw Error("Campo requerido o inválido");return v}
+function esc(s:string){return s.replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]!))}
+function path(req:NextRequest){return req.nextUrl.pathname.replace(/^\/api\/mcp\/?/,"")}
+function resource(){return origin()+"/api/mcp"}
+function unauthorized(){return json({error:"invalid_token"},401,{"WWW-Authenticate":'Bearer resource_metadata="'+origin()+'/.well-known/oauth-protected-resource/api/mcp", scope="'+scope+'"'})}
+async function auth(req:NextRequest){const a=req.headers.get("authorization")||"";if(!/^Bearer [A-Za-z0-9_-]{43}$/.test(a))return null;const q=await db().query("SELECT actor FROM lm_mcp_tokens WHERE hash=$1 AND resource=$2 AND expires_at>now()",[hash(a.slice(7)),resource()]);return q.rows[0]?.actor===process.env.ADMIN_USER?q.rows[0].actor as string:null}
+function oauthError(error:string,status=400){return json({error},status)}
+function validCallback(s:string){return callbacks.has(s)||((process.env.LM_MCP_CALLBACKS||"").split(",").map(v=>v.trim()).includes(s)&&/^https:\/\//.test(s))}
+async function authorizeValues(p:URLSearchParams){
+ const client=str(p.get("client_id"),100),redirect=str(p.get("redirect_uri"),1000),challenge=str(p.get("code_challenge"),100),state=p.get("state")||"";
+ if(!validCallback(redirect)||!/^[-_A-Za-z0-9]{43}$/.test(challenge)||p.get("code_challenge_method")!=="S256"||p.get("response_type")!=="code"||state.length>1000||!(p.get("scope")===null||p.get("scope")===scope)||!(p.get("resource")===null||p.get("resource")===resource()))throw Error("invalid_request");
+ const q=await db().query("SELECT id FROM lm_mcp_clients WHERE id=$1 AND redirect_uri=$2",[client,redirect]);if(!q.rows.length)throw Error("invalid_client");
+ return {client,redirect,challenge,state};
+}
+export async function GET(req:NextRequest){
+ if(!enabled())return json({error:"LM MCP deshabilitado o sin URL estable configurada"},503);
+ const p=path(req);
+ if(p==="resource-metadata")return json({resource:resource(),authorization_servers:[origin()],scopes_supported:[scope],bearer_methods_supported:["header"]});
+ if(p==="server-metadata")return json({issuer:origin(),authorization_endpoint:resource()+"/authorize",token_endpoint:resource()+"/token",registration_endpoint:resource()+"/register",response_types_supported:["code"],grant_types_supported:["authorization_code"],token_endpoint_auth_methods_supported:["none"],code_challenge_methods_supported:["S256"],scopes_supported:[scope],authorization_response_iss_parameter_supported:true});
+ if(p==="authorize"){
+  try{await authorizeValues(req.nextUrl.searchParams);const hidden=Array.from(req.nextUrl.searchParams.entries()).map(([k,v])=>'<input type="hidden" name="'+esc(k)+'" value="'+esc(v)+'">').join("");
+   return new Response('<!doctype html><html lang="es"><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>LM · Autorizar conector</title><body style="font:17px system-ui;max-width:620px;margin:60px auto;padding:20px"><h1>Autorizar LM HUB</h1><p>Permite al cliente conectado consultar datos de demostración e inventario no personal y guardar borradores de reportes. No autoriza publicar campañas, enviar mensajes ni modificar clientes. No uses datos personales reales.</p><form method="post">'+hidden+'<button name="decision" value="allow">Autorizar por una hora</button> <button name="decision" value="deny">Cancelar</button></form></body></html>',{headers:{...headers,"Content-Type":"text/html; charset=utf-8","Content-Security-Policy":"default-src 'none'; style-src 'unsafe-inline'; form-action 'self'; frame-ancestors 'none'","X-Content-Type-Options":"nosniff","Referrer-Policy":"no-referrer"}});
+  }catch{return oauthError("invalid_request")}
+ }
+ if(p===""){try{if(!await auth(req))return unauthorized();return new Response(null,{status:405,headers:{...headers,Allow:"POST"}})}catch{return json({error:"Memoria LM no disponible"},503)}}
+ return json({error:"not_found"},404)
+}
+const schema=(properties:Record<string,unknown>,required:string[]=[])=>({type:"object",properties,required,additionalProperties:false});
+const text={type:"string"};
+const tools=[
+ {name:"lm_resumen",description:"Lee el estado operativo de LM: inventario por estado, pendientes de agenda agregados, casos ficticios y reportes. No contiene datos personales.",inputSchema:schema({}),annotations:{readOnlyHint:true}},
+ {name:"lm_inventario",description:"Consulta hasta 50 inmuebles registrados, sin notas privadas ni datos de contacto. Disponibilidad declarada, no confirmada.",inputSchema:schema({municipio:text,operacion:{type:"string",enum:["sale","rent"]},presupuesto:{type:"number",minimum:0}}),annotations:{readOnlyHint:true}},
+ {name:"lm_casos_demo",description:"Lista casos comerciales ficticios y próximas acciones declaradas. No consultar expedientes reales.",inputSchema:schema({}),annotations:{readOnlyHint:true}},
+ {name:"lm_reportes",description:"Consulta reportes guardados por GPT o Claude, identificados como propuestas no verificadas.",inputSchema:schema({tipo:{type:"string",enum:kinds}}),annotations:{readOnlyHint:true}},
+ {name:"lm_guardar_reporte",description:"Guarda un borrador de casas, campañas, pendientes, estrategia o respuestas solicitado por Luis. Usa fuentes públicas con fecha y separa hechos, inferencias y acciones propuestas. No envía, publica ni modifica inventario. Confirma intención humana y usa UUID único por operación.",inputSchema:schema({operacion_id:text,tipo:{type:"string",enum:kinds},titulo:text,contenido:text,fuentes:{type:"array",items:{type:"string"},maxItems:30},confirmado:{type:"boolean"}},["operacion_id","tipo","titulo","contenido","fuentes","confirmado"]),annotations:{readOnlyHint:false,destructiveHint:false,idempotentHint:true,openWorldHint:false}}
+];
+async function call(name:string,a:Record<string,unknown>,actor:string){
+ const pool=db();
+ if(name==="lm_resumen"){const [p,f,c,r]=await Promise.all([pool.query("SELECT status,count(*)::int AS total FROM properties GROUP BY status"),pool.query("SELECT count(*)::int AS total,count(*) FILTER(WHERE due_at<now())::int AS vencidos FROM followups WHERE status='pending'"),pool.query("SELECT count(*)::int AS total FROM commercial_cases"),pool.query("SELECT kind,count(*)::int AS total FROM lm_reports GROUP BY kind")]);return {inventario:p.rows,agenda:f.rows[0],casos:c.rows[0],reportes:r.rows,nota:"Conteos de registros, no verificación de desempeño ni disponibilidad real."}}
+ if(name==="lm_inventario"){const city=typeof a.municipio==="string"?a.municipio.slice(0,100):null,op=a.operacion==="sale"||a.operacion==="rent"?a.operacion:null,b=typeof a.presupuesto==="number"&&Number.isFinite(a.presupuesto)&&a.presupuesto>=0?a.presupuesto:null;
+ const r=await pool.query("SELECT code,title,municipality,neighborhood,category,operation,price_mxn::float8 AS price_mxn,status,updated_at FROM properties WHERE ($1::text IS NULL OR municipality ILIKE '%'||$1||'%') AND ($2::text IS NULL OR operation=$2) AND ($3::numeric IS NULL OR price_mxn<=$3) ORDER BY updated_at DESC LIMIT 50",[city,op,b]);return {inmuebles:r.rows,limite:50,nota:"Estado registrado; confirmar antes de ofrecer."}}
+ if(name==="lm_casos_demo"){const r=await pool.query("SELECT c.id,c.revision,c.updated_at,r.snapshot->>'caseTitle' AS titulo,r.snapshot->>'responsible' AS responsable,r.snapshot->>'outcome' AS estado,r.snapshot->>'note' AS siguiente_accion FROM commercial_cases c JOIN commercial_case_revisions r ON r.case_id=c.id AND r.revision=c.revision WHERE r.snapshot->>'mode'='demostracion' ORDER BY c.updated_at DESC LIMIT 50");return {casos:r.rows,nota:"Declaraciones de demostración, no actividad verificada."}}
+ if(name==="lm_reportes"){const k=typeof a.tipo==="string"?a.tipo:null;if(k&&!kinds.includes(k))throw Error("Tipo inválido");const r=await pool.query("SELECT id,kind,title,left(body,4000) AS body,sources,created_at FROM lm_reports WHERE ($1::text IS NULL OR kind=$1) ORDER BY created_at DESC LIMIT 20",[k]);return {reportes:r.rows,nota:"Borradores generados externamente; contenido limitado a 4000 caracteres por reporte."}}
+ if(name==="lm_guardar_reporte"){
+  const key=str(a.operacion_id,36),kind=str(a.tipo,30),title=str(a.titulo,180),body=str(a.contenido,18000);
+  if(!uuid.test(key)||!kinds.includes(kind)||a.confirmado!==true||!Array.isArray(a.fuentes)||a.fuentes.length>30)throw Error("Confirma el guardado de un borrador ficticio y usa un identificador único.");
+  const sources=a.fuentes.map(v=>{const u=new URL(str(v,2048));if(!["http:","https:"].includes(u.protocol)||u.username||u.password)throw Error("Fuente inválida");return u.href});
+  const q=await pool.query("INSERT INTO lm_reports(operation_key,kind,title,body,sources,actor) VALUES($1,$2,$3,$4,$5::jsonb,$6) ON CONFLICT(operation_key) DO NOTHING RETURNING id,created_at",[key,kind,title,body,JSON.stringify(sources),actor]);
+  if(q.rows.length)return {guardado:true,...q.rows[0],estado:"BORRADOR_NO_VERIFICADO"};
+  const existing=await pool.query("SELECT id,created_at FROM lm_reports WHERE operation_key=$1 AND kind=$2 AND title=$3 AND body=$4 AND sources=$5::jsonb AND actor=$6",[key,kind,title,body,JSON.stringify(sources),actor]);if(!existing.rows.length)throw Error("Identificador reutilizado con contenido diferente");return {guardado:true,repetido:true,...existing.rows[0],estado:"BORRADOR_NO_VERIFICADO"};
+ }throw Error("Herramienta desconocida")
+}
+export async function POST(req:NextRequest){
+ if(!enabled())return json({error:"LM MCP deshabilitado"},503);
+ const p=path(req);
+ try{
+ if(p==="register"){const raw=await req.text();if(raw.length>12000)return oauthError("invalid_client_metadata");const d=JSON.parse(raw);if(!obj(d)||!Array.isArray(d.redirect_uris)||d.redirect_uris.length!==1||!validCallback(str(d.redirect_uris[0],1000))||(d.token_endpoint_auth_method&&d.token_endpoint_auth_method!=="none"))return oauthError("invalid_client_metadata");const id=randomUUID();await db().query("INSERT INTO lm_mcp_clients(id,redirect_uri) VALUES($1,$2)",[id,d.redirect_uris[0]]);return json({client_id:id,redirect_uris:d.redirect_uris,token_endpoint_auth_method:"none",grant_types:["authorization_code"],response_types:["code"],scope},201)}
+ if(p==="authorize"){if(req.headers.get("origin")!==origin())return oauthError("invalid_request",403);const form=new URLSearchParams(await req.text());const v=await authorizeValues(form);const target=new URL(v.redirect);target.searchParams.set("iss",origin());if(v.state)target.searchParams.set("state",v.state);if(form.get("decision")!=="allow"){target.searchParams.set("error","access_denied");return NextResponse.redirect(target,303)}const code=rand();await db().query("INSERT INTO lm_mcp_codes(hash,client_id,redirect_uri,challenge,resource,actor,expires_at) VALUES($1,$2,$3,$4,$5,$6,now()+interval '5 minutes')",[hash(code),v.client,v.redirect,v.challenge,resource(),process.env.ADMIN_USER]);target.searchParams.set("code",code);return NextResponse.redirect(target,303)}
+ if(p==="token"){const raw=await req.text();if(raw.length>10000)return oauthError("invalid_request");const f=new URLSearchParams(raw);const verifier=f.get("code_verifier")||"",code=f.get("code")||"",client=f.get("client_id")||"",redirect=f.get("redirect_uri")||"";if(f.get("grant_type")!=="authorization_code"||!/^[-._~A-Za-z0-9]{43,128}$/.test(verifier)||!/^[-_A-Za-z0-9]{43}$/.test(code)||(f.get("resource")&&f.get("resource")!==resource()))return oauthError("invalid_grant");const challenge=createHash("sha256").update(verifier).digest("base64url");const c=await db().connect();try{await c.query("BEGIN");const q=await c.query("DELETE FROM lm_mcp_codes WHERE hash=$1 AND client_id=$2 AND redirect_uri=$3 AND challenge=$4 AND resource=$5 AND expires_at>now() RETURNING actor",[hash(code),client,redirect,challenge,resource()]);if(!q.rows.length){await c.query("ROLLBACK");return oauthError("invalid_grant")}const token=rand();await c.query("INSERT INTO lm_mcp_tokens(hash,client_id,resource,actor,expires_at) VALUES($1,$2,$3,$4,now()+interval '1 hour')",[hash(token),client,resource(),q.rows[0].actor]);await c.query("COMMIT");return json({access_token:token,token_type:"Bearer",expires_in:3600,scope})}catch(e){await c.query("ROLLBACK");throw e}finally{c.release()}}
+ if(p!=="")return json({error:"not_found"},404);
+ const requestOrigin=req.headers.get("origin");if(requestOrigin&&!["https://chatgpt.com","https://claude.ai",origin()].includes(requestOrigin))return json({error:"Origin not allowed"},403);
+ const actor=await auth(req);if(!actor)return unauthorized();
+ const raw=await req.text();if(raw.length>100000)return json({error:"request_too_large"},413);
+ const d=JSON.parse(raw);if(!obj(d)||d.jsonrpc!=="2.0"||typeof d.method!=="string")return json({jsonrpc:"2.0",id:null,error:{code:-32600,message:"Invalid request"}},400);
+ if(d.id===undefined)return new Response(null,{status:202,headers});
+ const ok=(result:unknown)=>json({jsonrpc:"2.0",id:d.id,result});
+ if(d.method==="initialize"){const requested=obj(d.params)?d.params.protocolVersion:null;return ok({protocolVersion:["2024-11-05","2025-03-26","2025-06-18","2025-11-25"].includes(String(requested))?requested:"2025-06-18",capabilities:{tools:{}},serverInfo:{name:"LM HUB",version:"0.1.0"},instructions:"LM independiente. Usa tus propias capacidades de investigación. No inventes fuentes. Guarda solo borradores ficticios autorizados; nunca publiques ni envíes mensajes."})}
+ if(d.method==="ping")return ok({});
+ if(d.method==="tools/list")return ok({tools});
+ if(d.method==="tools/call"){const params=obj(d.params)?d.params:{},args=obj(params.arguments)?params.arguments:{};try{const result=await call(str(params.name,100),args,actor);return ok({content:[{type:"text",text:JSON.stringify(result)}],structuredContent:result})}catch(e){return ok({isError:true,content:[{type:"text",text:e instanceof Error&&e.message.length<160?e.message:"No se completó la herramienta."}]})}}
+ return json({jsonrpc:"2.0",id:d.id,error:{code:-32601,message:"Method not found"}});
+ }catch{return json({error:"LM no pudo completar la solicitud; comprueba configuración y migraciones"},503)}
+}
