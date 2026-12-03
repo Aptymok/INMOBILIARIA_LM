@@ -35,6 +35,12 @@ Claude ofrece conectores remotos MCP también en el plan Free, con límite de un
 
 En una cuenta y espacio de trabajo que permita servidores MCP personalizados, abre Plugins → Add custom MCP server, introduce la misma URL y completa OAuth. La disponibilidad de acciones de escritura depende del plan y de los permisos del espacio de trabajo; la documentación actual de OpenAI limita el MCP completo con escritura a Business y Enterprise/Edu, mientras que Pro dispone de lectura.
 
+## Primer encargo recomendado para GPT o Claude
+
+```text
+Prepara el informe operativo de LM de hoy. Consulta el inventario propio, las propiedades importadas desde Excel, el trabajo por responsable, las actividades, la agenda y las campañas existentes. Investiga oportunidades inmobiliarias comparables en Aguascalientes usando tus fuentes públicas disponibles y conserva los enlaces y fechas. Separa claramente lo registrado por LM, lo declarado en Excel, la evidencia externa, las inferencias y lo que no se conoce. Identifica pendientes por responsable y campañas que todavía requieren revisión. Prepara propuestas de casas, estrategia comercial y contenido para redes. Guarda los reportes y campañas como borradores en LM. No envíes mensajes ni publiques contenido.
+```
+
 ## Qué puede hacer el asistente
 
 - Consultar propiedades registradas y su estado declarado.
