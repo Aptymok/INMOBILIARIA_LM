@@ -43,7 +43,7 @@ try{
  const listed=(await rpc("tools/call",{name:"lm_campanas",arguments:{estado:"draft"}})).structuredContent;assert.ok(listed.campanas.some(v=>v.id===campaignId));
  const approve=await fetch(base+"/api/campanas/"+campaignId,{method:"PATCH",headers:{"Content-Type":"application/json",Authorization:basic},body:JSON.stringify({status:"approved",confirmed:true})});assert.equal(approve.status,200,await approve.clone().text());
  const noPublish=await fetch(base+"/api/campanas/"+campaignId,{method:"PATCH",headers:{"Content-Type":"application/json",Authorization:basic},body:JSON.stringify({status:"published",confirmed:true})});assert.equal(noPublish.status,400);
- const campaignUi=await fetch(base+"/campanas",{headers:{Authorization:basic}});assert.equal(campaignUi.status,200);assert.ok((await campaignUi.text()).includes("CI campaña ficticia"));
+ const campaignUi=await fetch(base+"/campanas",{headers:{Authorization:basic}});assert.equal(campaignUi.status,200);assert.ok((await campaignUi.text()).includes("Campañas y redes sociales"));const campaignApi=await fetch(base+"/api/campanas",{headers:{Authorization:basic}});assert.equal(campaignApi.status,200);assert.ok((await campaignApi.text()).includes("CI campaña ficticia"));
 
  const args={operacion_id:op,tipo:"casas",titulo:"CI reporte ficticio",contenido:"Prueba, no anuncio real.",fuentes:[],confirmado:true};
  const first=await rpc("tools/call",{name:"lm_guardar_reporte",arguments:args});assert.equal(first.structuredContent.guardado,true);reportId=first.structuredContent.id;
