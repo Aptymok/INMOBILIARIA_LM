@@ -4,8 +4,8 @@ import pg from "pg";
 const base="http://127.0.0.1:3000",resource=base+"/api/mcp",redirect="https://chatgpt.com/connector_platform_oauth_redirect";
 const basic="Basic "+Buffer.from(process.env.ADMIN_USER+":"+process.env.ADMIN_PASSWORD).toString("base64");
 const pool=new pg.Pool({connectionString:process.env.DATABASE_URL});
-let clientId,reportId;
-const op=randomUUID();
+let clientId,reportId,importId,campaignId;
+const op=randomUUID(),campaignOp=randomUUID();
 const post=(url,body,headers={})=>fetch(url,{method:"POST",headers:{"Content-Type":"application/json",...headers},body:JSON.stringify(body),redirect:"manual"});
 try{
  const anonymous=await post(resource,{jsonrpc:"2.0",id:1,method:"tools/list"});assert.equal(anonymous.status,401);
@@ -28,12 +28,27 @@ try{
  const refreshForm=new URLSearchParams({grant_type:"refresh_token",refresh_token:oldRefresh,client_id:clientId,resource});const refresh=await fetch(resource+"/token",{method:"POST",headers:{"Content-Type":"application/x-www-form-urlencoded"},body:refreshForm});assert.equal(refresh.status,200,await refresh.clone().text());const renewed=await refresh.json();assert.ok(renewed.refresh_token);assert.notEqual(renewed.refresh_token,oldRefresh);const replay=await fetch(resource+"/token",{method:"POST",headers:{"Content-Type":"application/x-www-form-urlencoded"},body:refreshForm});assert.equal(replay.status,400);
  const rpc=async(method,params={})=>{const r=await post(resource,{jsonrpc:"2.0",id:1,method,params},{Authorization:bearer,Accept:"application/json, text/event-stream","MCP-Protocol-Version":"2025-11-25"});assert.equal(r.status,200,await r.clone().text());return (await r.json()).result};
  assert.equal((await rpc("initialize",{protocolVersion:"2025-06-18"})).serverInfo.name,"LM HUB");
- assert.equal((await rpc("tools/list")).tools.length,5);
+ assert.equal((await rpc("tools/list")).tools.length,9);
  assert.ok((await rpc("tools/call",{name:"lm_resumen",arguments:{}})).structuredContent.agenda);
+ const start=await fetch(base+"/api/excel/import",{method:"POST",headers:{"Content-Type":"application/json",Authorization:basic},body:JSON.stringify({action:"start",filename:"LM-CI-FICTICIO.xlsx",sheetName:"Operaciones",headerRow:1,rowCount:2,headers:["Responsable","Estado","Actividad","Teléfono"],mapping:{owner:0,status:1,task:2},fileSha256:null})});assert.equal(start.status,201,await start.clone().text());importId=(await start.json()).import.id;
+ const chunkRows=[{rowNumber:2,cells:[{text:"Asesor Ficticio A",formula:""},{text:"Pendiente",formula:""},{text:"Llamar a prospecto de prueba",formula:""},{text:"5555555555",formula:""}]},{rowNumber:3,cells:[{text:"Asesor Ficticio B",formula:""},{text:"Concluido",formula:""},{text:"Integrar expediente de prueba",formula:""},{text:"5555555556",formula:""}]}];
+ const chunk=await fetch(base+"/api/excel/import",{method:"POST",headers:{"Content-Type":"application/json",Authorization:basic},body:JSON.stringify({action:"chunk",id:importId,chunkIndex:0,rows:chunkRows})});assert.equal(chunk.status,200,await chunk.clone().text());
+ const complete=await fetch(base+"/api/excel/import",{method:"POST",headers:{"Content-Type":"application/json",Authorization:basic},body:JSON.stringify({action:"complete",id:importId})});assert.equal(complete.status,200,await complete.clone().text());
+ const team=(await rpc("tools/call",{name:"lm_excel_equipo",arguments:{}})).structuredContent;assert.equal(team.hoja.filename,"LM-CI-FICTICIO.xlsx");assert.ok(team.equipo.some(v=>v.responsable==="Asesor Ficticio A"));
+ const tasks=(await rpc("tools/call",{name:"lm_excel_pendientes",arguments:{limite:20}})).structuredContent;assert.equal(tasks.actividades.length,2);assert.ok(!JSON.stringify(tasks).includes("5555555555"));
+ const summary=(await rpc("tools/call",{name:"lm_resumen",arguments:{}})).structuredContent;assert.equal(summary.ultima_hoja_excel.id,importId);
+ const campaignArgs={operacion_id:campaignOp,titulo:"CI campaña ficticia",canal:"instagram",objetivo:"Probar el flujo sin publicar",contenido:"Borrador de prueba. No publicar.",fuentes:[],confirmado:true};
+ const created=(await rpc("tools/call",{name:"lm_crear_campana",arguments:campaignArgs})).structuredContent;assert.equal(created.guardado,true);campaignId=created.id;assert.equal(created.estado,"BORRADOR_NO_PUBLICADO");
+ const repeated=(await rpc("tools/call",{name:"lm_crear_campana",arguments:campaignArgs})).structuredContent;assert.equal(repeated.id,campaignId);assert.equal(repeated.repetido,true);
+ const listed=(await rpc("tools/call",{name:"lm_campanas",arguments:{estado:"draft"}})).structuredContent;assert.ok(listed.campanas.some(v=>v.id===campaignId));
+ const approve=await fetch(base+"/api/campanas/"+campaignId,{method:"PATCH",headers:{"Content-Type":"application/json",Authorization:basic},body:JSON.stringify({status:"approved",confirmed:true})});assert.equal(approve.status,200,await approve.clone().text());
+ const noPublish=await fetch(base+"/api/campanas/"+campaignId,{method:"PATCH",headers:{"Content-Type":"application/json",Authorization:basic},body:JSON.stringify({status:"published",confirmed:true})});assert.equal(noPublish.status,400);
+ const campaignUi=await fetch(base+"/campanas",{headers:{Authorization:basic}});assert.equal(campaignUi.status,200);assert.ok((await campaignUi.text()).includes("CI campaña ficticia"));
+
  const args={operacion_id:op,tipo:"casas",titulo:"CI reporte ficticio",contenido:"Prueba, no anuncio real.",fuentes:[],confirmado:true};
  const first=await rpc("tools/call",{name:"lm_guardar_reporte",arguments:args});assert.equal(first.structuredContent.guardado,true);reportId=first.structuredContent.id;
  const second=await rpc("tools/call",{name:"lm_guardar_reporte",arguments:args});assert.equal(second.structuredContent.id,reportId);assert.equal(second.structuredContent.repetido,true);
  const conflict=await rpc("tools/call",{name:"lm_guardar_reporte",arguments:{...args,contenido:"diferente"}});assert.equal(conflict.isError,true);
  const ui=await fetch(base+"/reportes",{headers:{Authorization:basic}});assert.equal(ui.status,200);assert.ok((await ui.text()).includes("CI reporte ficticio"));
- console.log("OK: OAuth PKCE, consentimiento Basic, bloqueo de inyección de decisión, refresh token rotativo, rechazo de replay, protocolo MCP, guardado idempotente y lectura del reporte en interfaz.");
-}finally{await pool.query("DELETE FROM lm_reports WHERE operation_key=$1",[op]);if(clientId){await pool.query("DELETE FROM lm_mcp_tokens WHERE client_id=$1",[clientId]);await pool.query("DELETE FROM lm_mcp_codes WHERE client_id=$1",[clientId]);await pool.query("DELETE FROM lm_mcp_clients WHERE id=$1",[clientId])}await pool.end()}
+ console.log("OK: OAuth PKCE y consentimiento, refresh rotativo, MCP, Excel persistente con datos sensibles excluidos, carga de equipo, campañas idempotentes y aprobación manual sin publicación.");
+}finally{if(campaignId)await pool.query("DELETE FROM marketing_campaigns WHERE id=$1",[campaignId]);if(importId){await pool.query("DELETE FROM excel_import_rows WHERE import_id=$1",[importId]);await pool.query("DELETE FROM excel_import_chunks WHERE import_id=$1",[importId]);await pool.query("DELETE FROM excel_imports WHERE id=$1",[importId])}await pool.query("DELETE FROM lm_reports WHERE operation_key=$1",[op]);if(clientId){await pool.query("DELETE FROM lm_mcp_tokens WHERE client_id=$1",[clientId]);await pool.query("DELETE FROM lm_mcp_codes WHERE client_id=$1",[clientId]);await pool.query("DELETE FROM lm_mcp_clients WHERE id=$1",[clientId])}await pool.end()}
