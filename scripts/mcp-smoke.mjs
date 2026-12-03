@@ -11,11 +11,13 @@ try{
  const anonymous=await post(resource,{jsonrpc:"2.0",id:1,method:"tools/list"});assert.equal(anonymous.status,401);
  const noConsent=await fetch(resource+"/authorize?client_id=unknown");assert.equal(noConsent.status,401);
  const metadata=await fetch(base+"/.well-known/oauth-protected-resource/api/mcp");assert.equal(metadata.status,200);assert.equal((await metadata.json()).resource,resource);
- const server=await fetch(base+"/.well-known/oauth-authorization-server");assert.equal(server.status,200);assert.ok((await server.json()).code_challenge_methods_supported.includes("S256"));
+ const server=await fetch(base+"/.well-known/oauth-authorization-server");assert.equal(server.status,200);const serverData=await server.json();assert.ok(serverData.code_challenge_methods_supported.includes("S256"));assert.ok(serverData.scopes_supported.includes("offline_access"));assert.ok(serverData.grant_types_supported.includes("refresh_token"));
  const invalid=await post(resource+"/register",{redirect_uris:["https://example.invalid/callback"]});assert.equal(invalid.status,400);
  const registration=await post(resource+"/register",{redirect_uris:[redirect],token_endpoint_auth_method:"none"});assert.equal(registration.status,201,await registration.clone().text());clientId=(await registration.json()).client_id;
  const verifier=randomBytes(32).toString("base64url"),challenge=createHash("sha256").update(verifier).digest("base64url");
  const authArgs=new URLSearchParams({client_id:clientId,redirect_uri:redirect,response_type:"code",code_challenge:challenge,code_challenge_method:"S256",state:"ci",scope:"lm:demo offline_access",resource});
+ const injected=await fetch(resource+"/authorize?"+authArgs.toString()+"&decision=allow",{headers:{Authorization:basic}});assert.equal(injected.status,200);const consentHtml=await injected.text();assert.ok(!/type="hidden" name="decision"/.test(consentHtml));
+ const forged=new URLSearchParams(authArgs);forged.append("decision","allow");forged.append("decision","deny");const forgedPost=await fetch(resource+"/authorize",{method:"POST",headers:{Authorization:basic,Origin:base,"Content-Type":"application/x-www-form-urlencoded"},body:forged,redirect:"manual"});assert.equal(forgedPost.status,400);
  const consent=await fetch(resource+"/authorize?"+authArgs,{headers:{Authorization:basic}});assert.equal(consent.status,200);
  authArgs.set("decision","allow");
  const approved=await fetch(resource+"/authorize",{method:"POST",headers:{Authorization:basic,Origin:base,"Content-Type":"application/x-www-form-urlencoded"},body:authArgs,redirect:"manual"});assert.equal(approved.status,303,await approved.clone().text());
@@ -33,5 +35,5 @@ try{
  const second=await rpc("tools/call",{name:"lm_guardar_reporte",arguments:args});assert.equal(second.structuredContent.id,reportId);assert.equal(second.structuredContent.repetido,true);
  const conflict=await rpc("tools/call",{name:"lm_guardar_reporte",arguments:{...args,contenido:"diferente"}});assert.equal(conflict.isError,true);
  const ui=await fetch(base+"/reportes",{headers:{Authorization:basic}});assert.equal(ui.status,200);assert.ok((await ui.text()).includes("CI reporte ficticio"));
- console.log("OK: OAuth PKCE, consentimiento Basic, refresh token rotativo, rechazo de replay, protocolo MCP, guardado idempotente y lectura del reporte en interfaz.");
+ console.log("OK: OAuth PKCE, consentimiento Basic, bloqueo de inyección de decisión, refresh token rotativo, rechazo de replay, protocolo MCP, guardado idempotente y lectura del reporte en interfaz.");
 }finally{await pool.query("DELETE FROM lm_reports WHERE operation_key=$1",[op]);if(clientId){await pool.query("DELETE FROM lm_mcp_tokens WHERE client_id=$1",[clientId]);await pool.query("DELETE FROM lm_mcp_codes WHERE client_id=$1",[clientId]);await pool.query("DELETE FROM lm_mcp_clients WHERE id=$1",[clientId])}await pool.end()}
