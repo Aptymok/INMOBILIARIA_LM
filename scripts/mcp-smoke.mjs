@@ -15,7 +15,7 @@ try{
  const invalid=await post(endpoint+"/register",{redirect_uris:["https://example.invalid/callback"]});assert.equal(invalid.status,400);
  const registration=await post(endpoint+"/register",{redirect_uris:[redirect],token_endpoint_auth_method:"none"});assert.equal(registration.status,201,await registration.clone().text());clientId=(await registration.json()).client_id;
  const verifier=randomBytes(32).toString("base64url"),challenge=createHash("sha256").update(verifier).digest("base64url");
- const authArgs=new URLSearchParams({client_id:clientId,redirect_uri:redirect,response_type:"code",code_challenge:challenge,code_challenge_method:"S256",state:"ci",scope:"lm:demo offline_access",resource});
+ const authArgs=new URLSearchParams({client_id:clientId,redirect_uri:redirect,response_type:"code",code_challenge:challenge,code_challenge_method:"S256",state:"ci",scope:"lm:operations offline_access",resource});
  const injected=await fetch(endpoint+"/authorize?"+authArgs.toString()+"&decision=allow",{headers:{Authorization:basic}});assert.equal(injected.status,200);const consentHtml=await injected.text();assert.ok(!/type="hidden" name="decision"/.test(consentHtml));
  const forged=new URLSearchParams(authArgs);forged.append("decision","allow");forged.append("decision","deny");const forgedPost=await fetch(endpoint+"/authorize",{method:"POST",headers:{Authorization:basic,Origin:base,"Content-Type":"application/x-www-form-urlencoded"},body:forged,redirect:"manual"});assert.equal(forgedPost.status,400);
  const consent=await fetch(endpoint+"/authorize?"+authArgs,{headers:{Authorization:basic}});assert.equal(consent.status,200);
