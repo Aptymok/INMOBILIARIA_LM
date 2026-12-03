@@ -24,11 +24,27 @@ Requisitos: Node.js 20+, PostgreSQL 15+.
 
 Para el script de migración, `.env.local` no se carga automáticamente: exporta `DATABASE_URL` antes de ejecutarlo.
 
+## Coordinación externa por MCP (cuarta iteración; validación pendiente)
+
+- Servidor MCP remoto independiente en `/api/mcp`; no llama a APIs de modelos ni comparte credenciales con SFI.
+- GPT o Claude realizan investigación y razonamiento desde sus propias conversaciones y consultan/actualizan los datos permitidos de LM.
+- OAuth con PKCE S256, consentimiento administrativo, audiencia del recurso, tokens de acceso y renovación rotativa.
+- Herramientas para consultar inventario, agenda sin identidad de clientes, actividad de equipo y propiedades importadas desde Excel, reportes y campañas.
+- Importación persistente de una hoja Excel con consentimiento explícito. LM conserva los valores y fórmulas de la hoja seleccionada; MCP solo entrega las columnas confirmadas de responsable, estado, actividad y propiedades.
+- Los reportes y campañas se guardan como borradores. Un administrador puede aprobar o registrar una programación interna; no hay publicación automática ni envío de mensajes.
+- La autenticación sigue siendo una sola cuenta administrativa; no existe aún identidad individual ni permisos por empleado.
+
+Guía: [docs/MCP-OPERATIONS.md](docs/MCP-OPERATIONS.md).
+
+### Configuración de producción aún pendiente
+
+El proyecto Vercel de LM tiene integración GitHub, pero no se ha verificado un despliegue exitoso de esta versión. Tampoco se ha confirmado desde la conexión disponible que estén configurados PostgreSQL y las variables `LM_MCP_ENABLED` / `LM_MCP_ORIGIN`. No habilitar MCP en producción hasta aplicar las migraciones y validar el flujo completo con cuentas de prueba.
+
 ## Seguridad y alcance
 
 **Prototipo técnico, no apto aún para datos personales reales ni producción.** Antes de operar: incorporar autenticación individual y roles, cifrado/gestión de secretos, políticas de consentimiento y retención, copias de seguridad verificadas, controles de duplicados, antivirus de cargas, auditoría completa y revisión legal aplicable.
 
-No se ha configurado ningún despliegue, base de datos ni integración con SFI. El OCR opera solo con imágenes; los PDF se almacenan, pero aún no se procesan para extracción. El índice PDF **no sustituye** el expediente final con evidencia ni documentos legalmente válidos.
+No se ha verificado un despliegue exitoso ni una base de datos de producción. La integración con SFI no es necesaria ni está habilitada por defecto. El OCR opera solo con imágenes; los PDF se almacenan, pero aún no se procesan para extracción. El índice PDF **no sustituye** el expediente final con evidencia ni documentos legalmente válidos.
 
 ## Siguientes entregas
 
@@ -47,7 +63,7 @@ No se ha configurado ningún despliegue, base de datos ni integración con SFI. 
 - GitHub Actions: verificación TypeScript y compilación Next.js en cada push o PR. La ejecución real de estas verificaciones sigue pendiente de confirmar.
 - Criterios de aceptación en `docs/FASE_1_CRITERIOS.md`.
 
-**Repositorio público para revisión de Luis**: no subir documentos personales reales, credenciales ni archivos de clientes. La instancia sigue sin base de datos ni despliegue configurados.
+**Repositorio público para revisión de Luis**: no subir documentos personales reales, credenciales ni archivos de clientes. La instancia de producción aún no tiene base de datos ni despliegue exitoso verificados.
 
 ## Prueba automatizada con datos ficticios
 
