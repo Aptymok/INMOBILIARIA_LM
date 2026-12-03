@@ -50,11 +50,11 @@ En una cuenta y espacio de trabajo que permita servidores MCP personalizados, ab
 La vista local del Excel no se persiste automáticamente. Para guardar una hoja:
 
 1. Carga el libro \`.xlsx\` en el HUB.
-2. Selecciona la hoja y confirma las columnas Responsable, Estado y Actividad.
+2. Selecciona la hoja y confirma las columnas de equipo (Responsable, Estado, Actividad) y, si contiene inventario, las columnas de clave, inmueble, municipio, colonia, tipo, operación, precio y disponibilidad.
 3. Marca el consentimiento de almacenamiento.
 4. Guarda la hoja en LM.
 
-LM conserva los valores y fórmulas de las filas de esa hoja. El conector MCP solo expone las tres columnas que se mapearon y confirmaron; no expone el resto de celdas ni teléfonos/correos que pudieran existir en el libro. El archivo original no se modifica.
+LM conserva los valores y fórmulas de las filas de esa hoja. El conector MCP solo expone las columnas que se mapearon y confirmaron para equipo e inventario; no expone el resto de celdas ni teléfonos/correos que pudieran existir en el libro. El archivo original no se modifica.
 
 ## Campañas
 
