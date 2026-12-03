@@ -5,6 +5,7 @@ export const runtime="nodejs";
 export const dynamic="force-dynamic";
 const uuid=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const json=(data:unknown,status=200)=>NextResponse.json(data,{status,headers:{"Cache-Control":"no-store"}});
+function sameOrigin(req:NextRequest){try{const raw=req.headers.get("origin");if(!raw)return false;const u=new URL(raw),host=(req.headers.get("x-forwarded-host")||req.headers.get("host")||"").split(",")[0].trim(),proto=(req.headers.get("x-forwarded-proto")||req.nextUrl.protocol).split(",")[0].trim();return u.host.toLowerCase()===host.toLowerCase()&&u.protocol===proto}catch{return false}}
 function obj(v:unknown):v is Record<string,unknown>{return !!v&&typeof v==="object"&&!Array.isArray(v)}
 function str(v:unknown,max:number){if(typeof v!=="string"||v.length>max)throw Error("Campo inválido");return v}
 function cell(v:unknown){if(!obj(v))throw Error("Celda inválida");return {text:str(v.text??"",10000),formula:str(v.formula??"",10000)}}
@@ -22,7 +23,7 @@ export async function GET(req:NextRequest){
  }catch{return json({error:"No se pudo consultar la importación"},503)}
 }
 export async function POST(req:NextRequest){
- const origin=req.headers.get("origin");if(!origin||origin!==req.nextUrl.origin)return json({error:"Origen no autorizado"},403);
+ if(!sameOrigin(req))return json({error:"Origen no autorizado"},403);
  let d:Record<string,unknown>;
  try{const v=await readBody(req);if(!obj(v))return json({error:"Solicitud inválida"},400);d=v}catch(e){return json({error:e instanceof Error?e.message:"JSON inválido"},400)}
  const action=d.action;
