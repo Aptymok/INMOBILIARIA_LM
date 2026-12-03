@@ -1,9 +1,11 @@
 import {NextRequest,NextResponse} from "next/server";
-import {createHash,randomBytes,randomUUID} from "node:crypto";
+import {createHash,randomBytes,randomUUID,timingSafeEqual} from "node:crypto";
 import {db} from "@/lib/db";
 export const runtime="nodejs";
 export const dynamic="force-dynamic";
 const scope="lm:demo";
+const optionalScope="offline_access";
+const supportedScopes=[scope,optionalScope];
 const kinds=["casas","campanas","pendientes","estrategia","respuestas"];
 const callbacks=new Set(["https://chatgpt.com/connector_platform_oauth_redirect","https://claude.ai/api/mcp/auth_callback"]);
 const uuid=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -19,21 +21,25 @@ function esc(s:string){return s.replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;","
 function path(req:NextRequest){return req.nextUrl.pathname.replace(/^\/api\/mcp\/?/,"")}
 function resource(){return origin()+"/api/mcp"}
 function unauthorized(){return json({error:"invalid_token"},401,{"WWW-Authenticate":'Bearer resource_metadata="'+origin()+'/.well-known/oauth-protected-resource/api/mcp", scope="'+scope+'"'})}
-async function auth(req:NextRequest){const a=req.headers.get("authorization")||"";if(!/^Bearer [A-Za-z0-9_-]{43}$/.test(a))return null;const q=await db().query("SELECT actor FROM lm_mcp_tokens WHERE hash=$1 AND resource=$2 AND expires_at>now()",[hash(a.slice(7)),resource()]);return q.rows[0]?.actor===process.env.ADMIN_USER?q.rows[0].actor as string:null}
+function adminRequired(){return new NextResponse("Autenticación requerida para autorizar LM HUB.",{status:401,headers:{...headers,"WWW-Authenticate":'Basic realm="LM HUB authorization"',"Cache-Control":"no-store"}})}
+function basicAuth(req:NextRequest){const value=req.headers.get("authorization")||"";if(!value.startsWith("Basic "))return false;try{const raw=Buffer.from(value.slice(6),"base64").toString("utf8"),i=raw.indexOf(":");if(i<0)return false;const user=createHash("sha256").update(raw.slice(0,i)).digest(),pass=createHash("sha256").update(raw.slice(i+1)).digest();return timingSafeEqual(user,createHash("sha256").update(process.env.ADMIN_USER||"").digest())&&timingSafeEqual(pass,createHash("sha256").update(process.env.ADMIN_PASSWORD||"").digest())&&Boolean(process.env.ADMIN_USER)&&Boolean(process.env.ADMIN_PASSWORD)}catch{return false}}
+async function auth(req:NextRequest){const a=req.headers.get("authorization")||"";if(!/^Bearer [A-Za-z0-9_-]{43}$/.test(a))return null;const q=await db().query("SELECT actor FROM lm_mcp_tokens WHERE hash=$1 AND resource=$2 AND token_type='access' AND expires_at>now()",[hash(a.slice(7)),resource()]);return q.rows[0]?.actor===process.env.ADMIN_USER?q.rows[0].actor as string:null}
 function oauthError(error:string,status=400){return json({error},status)}
 function validCallback(s:string){return callbacks.has(s)||((process.env.LM_MCP_CALLBACKS||"").split(",").map(v=>v.trim()).includes(s)&&/^https:\/\//.test(s))}
 async function authorizeValues(p:URLSearchParams){
  const client=str(p.get("client_id"),100),redirect=str(p.get("redirect_uri"),1000),challenge=str(p.get("code_challenge"),100),state=p.get("state")||"";
- if(!validCallback(redirect)||!/^[-_A-Za-z0-9]{43}$/.test(challenge)||p.get("code_challenge_method")!=="S256"||p.get("response_type")!=="code"||state.length>1000||!(p.get("scope")===null||p.get("scope")===scope)||!(p.get("resource")===null||p.get("resource")===resource()))throw Error("invalid_request");
+ const requestedScopes=(p.get("scope")||scope).trim().split(/\s+/);
+ if(!validCallback(redirect)||!/^[-_A-Za-z0-9]{43}$/.test(challenge)||p.get("code_challenge_method")!=="S256"||p.get("response_type")!=="code"||state.length>1000||!requestedScopes.includes(scope)||requestedScopes.some(v=>!supportedScopes.includes(v))||new Set(requestedScopes).size!==requestedScopes.length||!(p.get("resource")===null||p.get("resource")===resource()))throw Error("invalid_request");
  const q=await db().query("SELECT id FROM lm_mcp_clients WHERE id=$1 AND redirect_uri=$2",[client,redirect]);if(!q.rows.length)throw Error("invalid_client");
- return {client,redirect,challenge,state};
+ return {client,redirect,challenge,state,scope:requestedScopes.join(" ")};
 }
 export async function GET(req:NextRequest){
  if(!enabled())return json({error:"LM MCP deshabilitado o sin URL estable configurada"},503);
  const p=path(req);
- if(p==="resource-metadata")return json({resource:resource(),authorization_servers:[origin()],scopes_supported:[scope],bearer_methods_supported:["header"]});
+ if(p==="resource-metadata")return json({resource:resource(),authorization_servers:[origin()],scopes_supported:supportedScopes,bearer_methods_supported:["header"]});
  if(p==="server-metadata")return json({issuer:origin(),authorization_endpoint:resource()+"/authorize",token_endpoint:resource()+"/token",registration_endpoint:resource()+"/register",response_types_supported:["code"],grant_types_supported:["authorization_code"],token_endpoint_auth_methods_supported:["none"],code_challenge_methods_supported:["S256"],scopes_supported:[scope],authorization_response_iss_parameter_supported:true});
  if(p==="authorize"){
+  if(!basicAuth(req))return adminRequired();
   try{await authorizeValues(req.nextUrl.searchParams);const hidden=Array.from(req.nextUrl.searchParams.entries()).map(([k,v])=>'<input type="hidden" name="'+esc(k)+'" value="'+esc(v)+'">').join("");
    return new Response('<!doctype html><html lang="es"><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>LM · Autorizar conector</title><body style="font:17px system-ui;max-width:620px;margin:60px auto;padding:20px"><h1>Autorizar LM HUB</h1><p>Permite al cliente conectado consultar datos de demostración e inventario no personal y guardar borradores de reportes. No autoriza publicar campañas, enviar mensajes ni modificar clientes. No uses datos personales reales.</p><form method="post">'+hidden+'<button name="decision" value="allow">Autorizar por una hora</button> <button name="decision" value="deny">Cancelar</button></form></body></html>',{headers:{...headers,"Content-Type":"text/html; charset=utf-8","Content-Security-Policy":"default-src 'none'; style-src 'unsafe-inline'; form-action 'self'; frame-ancestors 'none'","X-Content-Type-Options":"nosniff","Referrer-Policy":"no-referrer"}});
   }catch{return oauthError("invalid_request")}
@@ -70,17 +76,51 @@ export async function POST(req:NextRequest){
  if(!enabled())return json({error:"LM MCP deshabilitado"},503);
  const p=path(req);
  try{
- if(p==="register"){const raw=await req.text();if(raw.length>12000)return oauthError("invalid_client_metadata");const d=JSON.parse(raw);if(!obj(d)||!Array.isArray(d.redirect_uris)||d.redirect_uris.length!==1||!validCallback(str(d.redirect_uris[0],1000))||(d.token_endpoint_auth_method&&d.token_endpoint_auth_method!=="none"))return oauthError("invalid_client_metadata");const id=randomUUID();await db().query("INSERT INTO lm_mcp_clients(id,redirect_uri) VALUES($1,$2)",[id,d.redirect_uris[0]]);return json({client_id:id,redirect_uris:d.redirect_uris,token_endpoint_auth_method:"none",grant_types:["authorization_code"],response_types:["code"],scope},201)}
- if(p==="authorize"){if(req.headers.get("origin")!==origin())return oauthError("invalid_request",403);const form=new URLSearchParams(await req.text());const v=await authorizeValues(form);const target=new URL(v.redirect);target.searchParams.set("iss",origin());if(v.state)target.searchParams.set("state",v.state);if(form.get("decision")!=="allow"){target.searchParams.set("error","access_denied");return NextResponse.redirect(target,303)}const code=rand();await db().query("INSERT INTO lm_mcp_codes(hash,client_id,redirect_uri,challenge,resource,actor,expires_at) VALUES($1,$2,$3,$4,$5,$6,now()+interval '5 minutes')",[hash(code),v.client,v.redirect,v.challenge,resource(),process.env.ADMIN_USER]);target.searchParams.set("code",code);return NextResponse.redirect(target,303)}
- if(p==="token"){const raw=await req.text();if(raw.length>10000)return oauthError("invalid_request");const f=new URLSearchParams(raw);const verifier=f.get("code_verifier")||"",code=f.get("code")||"",client=f.get("client_id")||"",redirect=f.get("redirect_uri")||"";if(f.get("grant_type")!=="authorization_code"||!/^[-._~A-Za-z0-9]{43,128}$/.test(verifier)||!/^[-_A-Za-z0-9]{43}$/.test(code)||(f.get("resource")&&f.get("resource")!==resource()))return oauthError("invalid_grant");const challenge=createHash("sha256").update(verifier).digest("base64url");const c=await db().connect();try{await c.query("BEGIN");const q=await c.query("DELETE FROM lm_mcp_codes WHERE hash=$1 AND client_id=$2 AND redirect_uri=$3 AND challenge=$4 AND resource=$5 AND expires_at>now() RETURNING actor",[hash(code),client,redirect,challenge,resource()]);if(!q.rows.length){await c.query("ROLLBACK");return oauthError("invalid_grant")}const token=rand();await c.query("INSERT INTO lm_mcp_tokens(hash,client_id,resource,actor,expires_at) VALUES($1,$2,$3,$4,now()+interval '1 hour')",[hash(token),client,resource(),q.rows[0].actor]);await c.query("COMMIT");return json({access_token:token,token_type:"Bearer",expires_in:3600,scope})}catch(e){await c.query("ROLLBACK");throw e}finally{c.release()}}
+ if(p==="register"){const raw=await req.text();if(raw.length>12000)return oauthError("invalid_client_metadata");const d=JSON.parse(raw);if(!obj(d)||!Array.isArray(d.redirect_uris)||d.redirect_uris.length!==1||!validCallback(str(d.redirect_uris[0],1000))||(d.token_endpoint_auth_method&&d.token_endpoint_auth_method!=="none"))return oauthError("invalid_client_metadata");const id=randomUUID();await db().query("INSERT INTO lm_mcp_clients(id,redirect_uri) VALUES($1,$2)",[id,d.redirect_uris[0]]);return json({client_id:id,redirect_uris:d.redirect_uris,token_endpoint_auth_method:"none",grant_types:["authorization_code","refresh_token"],response_types:["code"],scope:scope+" "+optionalScope},201)}
+ if(p==="authorize"){if(!basicAuth(req))return adminRequired();if(req.headers.get("origin")!==origin())return oauthError("invalid_request",403);const form=new URLSearchParams(await req.text());const v=await authorizeValues(form);const target=new URL(v.redirect);target.searchParams.set("iss",origin());if(v.state)target.searchParams.set("state",v.state);if(form.get("decision")!=="allow"){target.searchParams.set("error","access_denied");return NextResponse.redirect(target,303)}const code=rand();await db().query("INSERT INTO lm_mcp_codes(hash,client_id,redirect_uri,challenge,resource,actor,scope,expires_at) VALUES($1,$2,$3,$4,$5,$6,$7,now()+interval '5 minutes')",[hash(code),v.client,v.redirect,v.challenge,resource(),process.env.ADMIN_USER,v.scope]);target.searchParams.set("code",code);return NextResponse.redirect(target,303)}
+ if(p==="token"){
+  const raw=await req.text();if(raw.length>10000)return oauthError("invalid_request");const f=new URLSearchParams(raw);
+  if(f.get("resource")&&f.get("resource")!==resource())return oauthError("invalid_grant");
+  const c=await db().connect();
+  try{
+   await c.query("BEGIN");
+   if(f.get("grant_type")==="authorization_code"){
+    const verifier=f.get("code_verifier")||"",code=f.get("code")||"",client=f.get("client_id")||"",redirect=f.get("redirect_uri")||"";
+    if(!/^[-._~A-Za-z0-9]{43,128}$/.test(verifier)||!/^[-_A-Za-z0-9]{43}$/.test(code)){await c.query("ROLLBACK");return oauthError("invalid_grant")}
+    const challenge=createHash("sha256").update(verifier).digest("base64url");
+    const q=await c.query("DELETE FROM lm_mcp_codes WHERE hash=$1 AND client_id=$2 AND redirect_uri=$3 AND challenge=$4 AND resource=$5 AND expires_at>now() RETURNING actor,scope",[hash(code),client,redirect,challenge,resource()]);
+    if(!q.rows.length){await c.query("ROLLBACK");return oauthError("invalid_grant")}
+    const actor=q.rows[0].actor as string,granted=q.rows[0].scope as string,token=rand(),family=granted.split(/\s+/).includes(optionalScope)?randomUUID():null;
+    await c.query("INSERT INTO lm_mcp_tokens(hash,client_id,resource,actor,expires_at,token_type,token_family,scope) VALUES($1,$2,$3,$4,now()+interval '1 hour','access',$5,$6)",[hash(token),client,resource(),actor,family,granted]);
+    const result:Record<string,unknown>={access_token:token,token_type:"Bearer",expires_in:3600,scope:granted};
+    if(family){const refresh=rand();await c.query("INSERT INTO lm_mcp_tokens(hash,client_id,resource,actor,expires_at,token_type,token_family,scope) VALUES($1,$2,$3,$4,now()+interval '30 days','refresh',$5,$6)",[hash(refresh),client,resource(),actor,family,granted]);result.refresh_token=refresh}
+    await c.query("COMMIT");return json(result);
+   }
+   if(f.get("grant_type")==="refresh_token"){
+    const refresh=f.get("refresh_token")||"",client=f.get("client_id")||"";
+    if(!/^[-_A-Za-z0-9]{43}$/.test(refresh)){await c.query("ROLLBACK");return oauthError("invalid_grant")}
+    const q=await c.query("DELETE FROM lm_mcp_tokens WHERE hash=$1 AND client_id=$2 AND resource=$3 AND token_type='refresh' AND expires_at>now() RETURNING actor,token_family,scope",[hash(refresh),client,resource()]);
+    if(!q.rows.length||!q.rows[0].token_family){await c.query("ROLLBACK");return oauthError("invalid_grant")}
+    const actor=q.rows[0].actor as string,family=q.rows[0].token_family,granted=q.rows[0].scope as string,token=rand(),next=rand();
+    await c.query("INSERT INTO lm_mcp_tokens(hash,client_id,resource,actor,expires_at,token_type,token_family,scope) VALUES($1,$2,$3,$4,now()+interval '1 hour','access',$5,$6)",[hash(token),client,resource(),actor,family,granted]);
+    await c.query("INSERT INTO lm_mcp_tokens(hash,client_id,resource,actor,expires_at,token_type,token_family,scope) VALUES($1,$2,$3,$4,now()+interval '30 days','refresh',$5,$6)",[hash(next),client,resource(),actor,family,granted]);
+    await c.query("COMMIT");return json({access_token:token,refresh_token:next,token_type:"Bearer",expires_in:3600,scope:granted});
+   }
+   await c.query("ROLLBACK");return oauthError("unsupported_grant_type");
+  }catch{await c.query("ROLLBACK");throw Error("OAuth token exchange failed")}finally{c.release()}
+ }
  if(p!=="")return json({error:"not_found"},404);
  const requestOrigin=req.headers.get("origin");if(requestOrigin&&!["https://chatgpt.com","https://claude.ai",origin()].includes(requestOrigin))return json({error:"Origin not allowed"},403);
  const actor=await auth(req);if(!actor)return unauthorized();
  const raw=await req.text();if(raw.length>100000)return json({error:"request_too_large"},413);
  const d=JSON.parse(raw);if(!obj(d)||d.jsonrpc!=="2.0"||typeof d.method!=="string")return json({jsonrpc:"2.0",id:null,error:{code:-32600,message:"Invalid request"}},400);
  if(d.id===undefined)return new Response(null,{status:202,headers});
- const ok=(result:unknown)=>json({jsonrpc:"2.0",id:d.id,result});
- if(d.method==="initialize"){const requested=obj(d.params)?d.params.protocolVersion:null;return ok({protocolVersion:["2024-11-05","2025-03-26","2025-06-18","2025-11-25"].includes(String(requested))?requested:"2025-06-18",capabilities:{tools:{}},serverInfo:{name:"LM HUB",version:"0.1.0"},instructions:"LM independiente. Usa tus propias capacidades de investigación. No inventes fuentes. Guarda solo borradores ficticios autorizados; nunca publiques ni envíes mensajes."})}
+ const versions=["2024-11-05","2025-03-26","2025-06-18","2025-11-25"];
+ const requested=obj(d.params)?d.params.protocolVersion:null;
+ const negotiated=d.method==="initialize"?(versions.includes(String(requested))?String(requested):"2025-06-18"):(req.headers.get("MCP-Protocol-Version")||"2025-03-26");
+ if(!versions.includes(negotiated))return json({jsonrpc:"2.0",id:d.id,error:{code:-32600,message:"Unsupported MCP protocol version"}},400,{"MCP-Protocol-Version":"2025-03-26"});
+ const ok=(result:unknown)=>NextResponse.json({jsonrpc:"2.0",id:d.id,result},{headers:{...headers,"MCP-Protocol-Version":negotiated}});
+ if(d.method==="initialize")return ok({protocolVersion:negotiated,capabilities:{tools:{}},serverInfo:{name:"LM HUB",version:"0.1.0"},instructions:"LM independiente. Usa tus propias capacidades de investigación. No inventes fuentes. Guarda solo borradores ficticios autorizados; nunca publiques ni envíes mensajes."})}
  if(d.method==="ping")return ok({});
  if(d.method==="tools/list")return ok({tools});
  if(d.method==="tools/call"){const params=obj(d.params)?d.params:{},args=obj(params.arguments)?params.arguments:{};try{const result=await call(str(params.name,100),args,actor);return ok({content:[{type:"text",text:JSON.stringify(result)}],structuredContent:result})}catch(e){return ok({isError:true,content:[{type:"text",text:e instanceof Error&&e.message.length<160?e.message:"No se completó la herramienta."}]})}}
