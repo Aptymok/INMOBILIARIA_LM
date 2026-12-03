@@ -162,7 +162,7 @@ export async function POST(req:NextRequest){
  const negotiated=d.method==="initialize"?(versions.includes(String(requested))?String(requested):"2025-06-18"):(req.headers.get("MCP-Protocol-Version")||"2025-03-26");
  if(!versions.includes(negotiated))return json({jsonrpc:"2.0",id:d.id,error:{code:-32600,message:"Unsupported MCP protocol version"}},400,{"MCP-Protocol-Version":"2025-03-26"});
  const ok=(result:unknown)=>NextResponse.json({jsonrpc:"2.0",id:d.id,result},{headers:{...headers,"MCP-Protocol-Version":negotiated}});
- if(d.method==="initialize")return ok({protocolVersion:negotiated,capabilities:{tools:{}},serverInfo:{name:"LM HUB",version:"0.1.0"},instructions:"LM independiente. Usa tus propias capacidades de investigación. No inventes fuentes. Guarda solo borradores ficticios autorizados; nunca publiques ni envíes mensajes."})}
+ if(d.method==="initialize")return ok({protocolVersion:negotiated,capabilities:{tools:{}},serverInfo:{name:"LM HUB",version:"0.1.0"},instructions:"LM independiente. Usa tus propias capacidades de investigación. No inventes fuentes. Guarda solo borradores ficticios autorizados; nunca publiques ni envíes mensajes."})
  if(d.method==="ping")return ok({});
  if(d.method==="tools/list")return ok({tools});
  if(d.method==="tools/call"){const params=obj(d.params)?d.params:{},args=obj(params.arguments)?params.arguments:{};try{const result=await call(str(params.name,100),args,actor||"anonymous");return ok({content:[{type:"text",text:JSON.stringify(result)}],structuredContent:result})}catch(e){return ok({isError:true,content:[{type:"text",text:e instanceof Error&&e.message.length<160?e.message:"No se completó la herramienta."}]})}}
