@@ -35,7 +35,7 @@ export default function Hub(){
   try{
    const digest=await crypto.subtle.digest("SHA-256",await book.file.arrayBuffer());const fileSha256=Array.from(new Uint8Array(digest)).map(v=>v.toString(16).padStart(2,"0")).join("");
    const meta=await fetch("/api/excel/import",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({action:"start",filename:book.file.name,sheetName:sheet.name,headerRow:header,rowCount:rows.length,headers:(sheet.rows[header-1]??[]).map(c=>c.text),mapping:map,fileSha256})});const md=await meta.json();if(!meta.ok)throw Error(md.error||"No se pudo iniciar la importación.");const id=md.import.id;
-   const chunks:typeof rows[]=[];let current:typeof rows=[];
+   const chunks:Array<typeof rows>=[];let current:typeof rows=[];
    for(const row of rows){const next=[...current,row];const size=new TextEncoder().encode(JSON.stringify({action:"chunk",id,chunkIndex:0,rows:next.map(r=>({rowNumber:r.row,cells:r.cells}))})).length;if(size>1000000&&current.length){chunks.push(current);current=[row]}else{if(size>1600000)throw Error("Una fila supera el tamaño permitido.");current=next}}
    if(current.length)chunks.push(current);
    for(let i=0;i<chunks.length;i++){setPersistMessage("Guardando hoja en LM: bloque "+(i+1)+" de "+chunks.length+"...");const r=await fetch("/api/excel/import",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({action:"chunk",id,chunkIndex:i,rows:chunks[i].map(row=>({rowNumber:row.row,cells:row.cells}))})});const d=await r.json();if(!r.ok)throw Error(d.error||"No se pudo guardar un bloque.");}
