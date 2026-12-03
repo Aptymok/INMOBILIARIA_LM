@@ -12,7 +12,7 @@ async function readBody(req:NextRequest){const raw=await req.text();if(raw.lengt
 export async function GET(req:NextRequest){
  try{
   const id=req.nextUrl.searchParams.get("id");
-  if(!id){const q=await db().query("SELECT id,filename,sheet_name,header_row,row_count,status,created_by,created_at,completed_at FROM excel_imports ORDER BY created_at DESC LIMIT 30");return json({imports:q.rows})}
+  if(!id){const q=await db().query("SELECT id,filename,sheet_name,header_row,row_count,status,created_by,created_at,completed_at FROM excel_imports WHERE status='ready' ORDER BY created_at DESC LIMIT 30");return json({imports:q.rows})}
   if(!uuid.test(id))return json({error:"Importación inválida"},400);
   const q=await db().query("SELECT id,filename,sheet_name,file_sha256,header_row,headers,mapping,row_count,status,created_by,created_at,completed_at FROM excel_imports WHERE id=$1",[id]);
   if(!q.rows.length)return json({error:"Importación no encontrada"},404);
