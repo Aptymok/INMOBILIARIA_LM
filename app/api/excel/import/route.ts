@@ -43,9 +43,9 @@ export async function POST(req:NextRequest){
    const c=await db().connect();
    try{
     await c.query("BEGIN");
-    const b=await c.query("SELECT id,mapping,row_count FROM excel_imports WHERE id=$1 AND status='loading' FOR UPDATE",[id]);
+    const b=await c.query("SELECT id,mapping,row_count,header_row FROM excel_imports WHERE id=$1 AND status='loading' FOR UPDATE",[id]);
     if(!b.rows.length){await c.query("ROLLBACK");return json({error:"Importación inexistente o cerrada"},404)}
-    if(clean.some(r=>r.rowNumber>b.rows[0].row_count+Number(100000))) {await c.query("ROLLBACK");return json({error:"Número de fila fuera de rango"},400)}
+    if(clean.some(r=>r.rowNumber<=b.rows[0].header_row||r.rowNumber>15000)) {await c.query("ROLLBACK");return json({error:"Número de fila fuera de rango"},400)}
     const prior=await c.query("SELECT payload_sha256 FROM excel_import_chunks WHERE import_id=$1 AND chunk_index=$2",[id,chunkIndex]);
     if(prior.rows.length){await c.query("ROLLBACK");return prior.rows[0].payload_sha256===digest?json({saved:true,repeated:true,rows:clean.length}):json({error:"El bloque ya existe con contenido diferente"},409)}
     await c.query("INSERT INTO excel_import_chunks(import_id,chunk_index,payload_sha256,row_count) VALUES($1,$2,$3,$4)",[id,chunkIndex,digest,clean.length]);
