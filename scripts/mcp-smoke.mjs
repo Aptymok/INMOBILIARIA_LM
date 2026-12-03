@@ -36,6 +36,7 @@ try{
  const complete=await fetch(base+"/api/excel/import",{method:"POST",headers:{"Content-Type":"application/json",Authorization:basic},body:JSON.stringify({action:"complete",id:importId})});assert.equal(complete.status,200,await complete.clone().text());
  const team=(await rpc("tools/call",{name:"lm_excel_equipo",arguments:{}})).structuredContent;assert.equal(team.hoja.filename,"LM-CI-FICTICIO.xlsx");assert.ok(team.equipo.some(v=>v.responsable==="Asesor Ficticio A"));
  const tasks=(await rpc("tools/call",{name:"lm_excel_pendientes",arguments:{limite:20}})).structuredContent;assert.equal(tasks.actividades.length,2);assert.ok(!JSON.stringify(tasks).includes("5555555555"));
+ const savedSheet=await fetch(base+"/api/excel/import?id="+importId,{headers:{Authorization:basic}});assert.equal(savedSheet.status,200);const sheetData=await savedSheet.json();assert.equal(sheetData.rows[0].row_data[3].text,"5555555555");
  const summary=(await rpc("tools/call",{name:"lm_resumen",arguments:{}})).structuredContent;assert.equal(summary.ultima_hoja_excel.id,importId);
  const campaignArgs={operacion_id:campaignOp,titulo:"CI campaña ficticia",canal:"instagram",objetivo:"Probar el flujo sin publicar",contenido:"Borrador de prueba. No publicar.",fuentes:[],confirmado:true};
  const created=(await rpc("tools/call",{name:"lm_crear_campana",arguments:campaignArgs})).structuredContent;assert.equal(created.guardado,true);campaignId=created.id;assert.equal(created.estado,"BORRADOR_NO_PUBLICADO");
