@@ -6,7 +6,7 @@ const names:Record<string,string>={casas:"Casas y oportunidades",campanas:"Campa
 export default async function Reports(){
  let rows:Report[]=[];let error="";
  try{rows=(await db().query("SELECT id,kind,title,body,sources,created_at FROM lm_reports ORDER BY created_at DESC LIMIT 100")).rows}catch{error="La memoria de reportes aún no está disponible. Configura PostgreSQL de LM y aplica las migraciones."}
- const ready=process.env.LM_MCP_ENABLED==="1"&&Boolean(process.env.LM_MCP_ORIGIN);
+ const rawOrigin=process.env.LM_MCP_ORIGIN||"";let validOrigin=false;try{const u=new URL(rawOrigin);validOrigin=u.protocol==="https:"&&u.origin===rawOrigin}catch{}const ready=process.env.LM_MCP_ENABLED==="1"&&validOrigin&&Boolean(process.env.DATABASE_URL)&&Boolean(process.env.ADMIN_USER)&&Boolean(process.env.ADMIN_PASSWORD)&&process.env.ADMIN_PASSWORD!=="CHANGE_ME_LONG_RANDOM_SECRET";
  const url=ready?process.env.LM_MCP_ORIGIN+"/api/mcp":"";
  return <><header><p>LM / CENTRO DE INTELIGENCIA</p><h1>Reportes y coordinación</h1><p>Resultados de GPT y Claude, conservados en LM.</p></header><main>
  <nav className="row"><a className="secondary" href="/">Dirección y Excel</a><a className="secondary" href="/comercial">Inteligencia comercial</a><a className="secondary" href="/campanas">Campañas</a><a className="secondary" href="/operaciones">Inventario y agenda</a></nav>
