@@ -3,7 +3,7 @@ import {createHash,randomBytes,randomUUID,timingSafeEqual} from "node:crypto";
 import {db} from "@/lib/db";
 export const runtime="nodejs";
 export const dynamic="force-dynamic";
-const scope="lm:demo";
+const scope="lm:operations";
 const optionalScope="offline_access";
 const supportedScopes=[scope,optionalScope];
 const kinds=["casas","campanas","pendientes","estrategia","respuestas"];
