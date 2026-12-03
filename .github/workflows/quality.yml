@@ -47,9 +47,12 @@ jobs:
         env:
           ADMIN_USER: ci-lm
           ADMIN_PASSWORD: ci-lm-only-demo-password
-          LM_OPENAI_API_KEY: ''
+          LM_MCP_ENABLED: '1'
+          LM_MCP_TEST: '1'
+          LM_MCP_ORIGIN: http://127.0.0.1:3000
         run: |
           npm run start -- --hostname 127.0.0.1 > /tmp/lm-next.log 2>&1 &
           SERVER_PID=$!
           trap 'kill "$SERVER_PID" 2>/dev/null || true' EXIT
           node scripts/commercial-smoke.mjs || { cat /tmp/lm-next.log; exit 1; }
+          node scripts/mcp-smoke.mjs || { cat /tmp/lm-next.log; exit 1; }
