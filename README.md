@@ -29,7 +29,7 @@ Para el script de migración, `.env.local` no se carga automáticamente: exporta
 - Servidor MCP remoto independiente en `/api/mcp`; no llama a APIs de modelos ni comparte credenciales con SFI.
 - GPT o Claude realizan investigación y razonamiento desde sus propias conversaciones y consultan/actualizan los datos permitidos de LM.
 - OAuth con PKCE S256, consentimiento administrativo, audiencia del recurso, tokens de acceso y renovación rotativa.
-- Herramientas para consultar inventario, agenda sin identidad de clientes, actividad de equipo desde Excel, reportes y campañas.
+- Herramientas para consultar inventario, agenda sin identidad de clientes, actividad de equipo y propiedades importadas desde Excel, reportes y campañas.
 - Importación persistente de una hoja Excel con consentimiento explícito. LM conserva los valores y fórmulas de la hoja seleccionada; MCP solo entrega las columnas confirmadas de responsable, estado, actividad y propiedades.
 - Los reportes y campañas se guardan como borradores. Un administrador puede aprobar o registrar una programación interna; no hay publicación automática ni envío de mensajes.
 - La autenticación sigue siendo una sola cuenta administrativa; no existe aún identidad individual ni permisos por empleado.
