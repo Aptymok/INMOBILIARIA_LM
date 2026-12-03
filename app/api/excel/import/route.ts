@@ -32,7 +32,7 @@ export async function POST(req:NextRequest){
    const filename=str(d.filename,180),sheet=str(d.sheetName,100),headerRow=d.headerRow,rowCount=d.rowCount,headers=d.headers,mapping=d.mapping,fileHash=d.fileSha256??null;
    if(!filename.trim()||!sheet.trim()||!Number.isSafeInteger(headerRow)||Number(headerRow)<1||!Number.isSafeInteger(rowCount)||Number(rowCount)<0||Number(rowCount)>15000||!Array.isArray(headers)||headers.length<1||headers.length>150||headers.some(v=>typeof v!=="string"||v.length>1000)||!obj(mapping)||(fileHash!==null&&(typeof fileHash!=="string"||!/^[a-f0-9]{64}$/i.test(fileHash))))return json({error:"Metadatos de hoja inválidos"},400);
    const clean:Record<string,number>={};
-   for(const k of ["owner","status","task"]){const n=mapping[k];if(!Number.isInteger(n)||Number(n)<-1||Number(n)>=headers.length)return json({error:"Mapa de columnas inválido"},400);clean[k]=Number(n)}
+   for(const k of ["owner","status","task","propertyCode","propertyTitle","municipality","neighborhood","category","operation","price","propertyStatus"]){const n=mapping[k]??-1;if(!Number.isInteger(n)||Number(n)<-1||Number(n)>=headers.length)return json({error:"Mapa de columnas inválido"},400);clean[k]=Number(n)}
    const q=await db().query("INSERT INTO excel_imports(filename,sheet_name,file_sha256,header_row,headers,mapping,row_count,created_by) VALUES($1,$2,$3,$4,$5::jsonb,$6::jsonb,$7,$8) RETURNING id,status,row_count,created_at",[filename,sheet,fileHash,headerRow,JSON.stringify(headers),JSON.stringify(clean),rowCount,process.env.ADMIN_USER||"admin"]);
    return json({import:q.rows[0]},201);
   }
@@ -54,7 +54,7 @@ export async function POST(req:NextRequest){
     const map=b.rows[0].mapping as Record<string,number>;
     for(const r of clean){
      const get=(key:string)=>{const i=map[key];return i>=0?(r.cells[i]?.text||"").trim().slice(0,500):null};
-     await c.query("INSERT INTO excel_import_rows(import_id,row_number,row_data,mapped_owner,mapped_status,mapped_task) VALUES($1,$2,$3::jsonb,$4,$5,$6)",[id,r.rowNumber,JSON.stringify(r.cells),get("owner"),get("status"),get("task")]);
+     await c.query("INSERT INTO excel_import_rows(import_id,row_number,row_data,mapped_owner,mapped_status,mapped_task,mapped_property_code,mapped_property_title,mapped_municipality,mapped_neighborhood,mapped_category,mapped_operation,mapped_price,mapped_property_status) VALUES($1,$2,$3::jsonb,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14)",[id,r.rowNumber,JSON.stringify(r.cells),get("owner"),get("status"),get("task"),get("propertyCode"),get("propertyTitle"),get("municipality"),get("neighborhood"),get("category"),get("operation"),get("price"),get("propertyStatus")]);
     }
     await c.query("COMMIT");return json({saved:true,rows:clean.length});
    }catch(e){await c.query("ROLLBACK");throw e}finally{c.release()}
