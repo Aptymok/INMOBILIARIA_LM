@@ -97,7 +97,7 @@ export default function Hub(){
  async function sample(){setBusy(true);setError("");try{
  const Excel=await import("exceljs");const wb=new Excel.Workbook();const ws=wb.addWorksheet("Operaciones ficticias");
  ws.addRows([["Responsable","Actividad","Estado","Inmueble"],["Ejemplo A","Visita","Pendiente","Casa de prueba 01"],["Ejemplo B","Integrar expediente","En proceso","Casa de prueba 02"],["Ejemplo A","Llamada","Concluido","Casa de prueba 03"],["","Revisar documentos","Pendiente","Casa de prueba 04"]]);
- wb.addWorksheet("Inventario ficticio").addRows([["Inmueble","Precio"],["Casa de prueba 01",1000000]]);
+ wb.addWorksheet("Inventario ficticio").addRows([["Clave inmueble","Nombre inmueble","Municipio","Colonia","Tipo de inmueble","Operación","Precio","Disponibilidad"],["LM-DEMO-01","Casa de prueba 01","Aguascalientes","Zona Centro","Casa","Venta","$1,000,000 MXN","Disponible"],["LM-DEMO-02","Departamento de prueba 02","Aguascalientes","Norte","Departamento","Renta","$12,000 MXN","Disponible"]]);
  const bytes=await wb.xlsx.writeBuffer();const file=new File([new Uint8Array(bytes)],"LM-DEMO-FICTICIO.xlsx");await read(file);
  }catch(e){setError(String(e))}finally{setBusy(false)}}
  const headers=sheet?.rows[header-1]??[];
