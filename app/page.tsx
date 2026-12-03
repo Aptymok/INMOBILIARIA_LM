@@ -1,62 +1,77 @@
 "use client";
-import {useEffect,useState} from "react";
-type Contact={id:string;kind:"prospect"|"client";name:string;email:string;phone:string;interest:string;notes:string;status:string;created_at:string};
-type Doc={id:string;filename:string;sha256:string;size_bytes:number;reviewed_at:string|null};
-type Activity={id:number;actor:string;action:string;created_at:string};
-export default function Home(){
- const [contacts,setContacts]=useState<Contact[]>([]),[selected,setSelected]=useState<Contact|null>(null),[docs,setDocs]=useState<Doc[]>([]),[activity,setActivity]=useState<Activity[]>([]);
- const [kind,setKind]=useState<"prospect"|"client">("prospect"),[name,setName]=useState(""),[email,setEmail]=useState(""),[phone,setPhone]=useState(""),[interest,setInterest]=useState(""),[notes,setNotes]=useState("");
- const [file,setFile]=useState<File|null>(null),[ocr,setOcr]=useState(""),[reviewed,setReviewed]=useState(false),[busy,setBusy]=useState(false),[message,setMessage]=useState("");
- const [editing,setEditing]=useState(false),[edit,setEdit]=useState({name:"",email:"",phone:"",interest:"",notes:""});
- function selectContact(c:Contact){setSelected(c);setEditing(false);setEdit({name:c.name,email:c.email||"",phone:c.phone||"",interest:c.interest||"",notes:c.notes||""});setFile(null);setOcr("");setReviewed(false);void loadDocs(c.id);void loadActivity(c.id)}
- async function saveEdit(){if(!selected)return;setBusy(true);setMessage("");try{const r=await fetch("/api/contacts/"+selected.id,{method:"PATCH",headers:{"Content-Type":"application/json"},body:JSON.stringify(edit)});const data=await r.json();if(!r.ok)throw Error(data.error);setSelected(data);setEditing(false);await refresh();await loadActivity(selected.id);setMessage("Datos actualizados con registro de auditoría.");}catch(e){setMessage(String(e))}finally{setBusy(false)}}
- async function refresh(){const r=await fetch("/api/contacts",{cache:"no-store"});if(r.ok)setContacts(await r.json());else setMessage("No se pudo cargar contactos");}
- async function loadDocs(id:string){const r=await fetch("/api/documents?contactId="+id);if(r.ok)setDocs(await r.json());}
- async function loadActivity(id:string){const r=await fetch("/api/contacts/"+id+"/activity",{cache:"no-store"});if(r.ok)setActivity(await r.json());}
- useEffect(()=>{void refresh()},[]);
- async function create(e:React.FormEvent){e.preventDefault();setBusy(true);setMessage("");try{
- const r=await fetch("/api/contacts",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({kind,name,email,phone,interest,notes})});const data=await r.json();if(!r.ok)throw Error(data.error);setName("");setEmail("");setPhone("");setInterest("");setNotes("");setMessage("Registro creado.");await refresh();selectContact(data);
- }catch(e){setMessage(String(e))}finally{setBusy(false)}}
- async function convert(){if(!selected||!confirm("¿Convertir este prospecto a cliente? Se preservará su historial."))return;setBusy(true);try{
- const r=await fetch("/api/contacts/"+selected.id+"/convert",{method:"POST"});const d=await r.json();if(!r.ok)throw Error(d.error);setSelected({...selected,kind:"client",status:"integration"});await refresh();await loadActivity(selected.id);setMessage("Cliente convertido; integración documental pendiente.");
- }catch(e){setMessage(String(e))}finally{setBusy(false)}}
- async function extract(){if(!file||!file.type.startsWith("image/")){setMessage("OCR disponible inicialmente para imágenes JPG, PNG o WebP.");return;}
- setBusy(true);setReviewed(false);setMessage("Procesando la imagen en este navegador...");
- try{const T=await import("tesseract.js");const result=await T.recognize(file,"spa+eng");setOcr(result.data.text);setMessage("Texto extraído. Revisa y corrige antes de guardar.");}
- catch(e){setMessage("OCR no disponible: "+String(e));}finally{setBusy(false)}}
- async function upload(){if(!file||!selected)return;setBusy(true);setMessage("");try{
- const data=new FormData();data.set("contactId",selected.id);data.set("file",file);data.set("ocrText",ocr);data.set("reviewed",String(reviewed));
- const r=await fetch("/api/documents",{method:"POST",body:data});const d=await r.json();if(!r.ok)throw Error(d.error);setFile(null);setOcr("");setReviewed(false);await loadDocs(selected.id);await loadActivity(selected.id);setMessage("Original almacenado. Integridad SHA-256 registrada.");
- }catch(e){setMessage(String(e))}finally{setBusy(false)}}
- return <><header><h1>INMOBILIARIA LM</h1><p>Centro de operaciones · Fase 1: clientes y expedientes</p></header><main><nav className="row"><a className="secondary" href="/operaciones">Abrir centro de operaciones</a></nav>
- <section><h2>Registro de contacto</h2><form onSubmit={create}><div className="grid">
- <div><label>Clasificación inicial</label><select value={kind} onChange={e=>setKind(e.target.value as "prospect"|"client")}><option value="prospect">Cliente posible (prospecto)</option><option value="client">Cliente nuevo (en integración)</option></select></div>
- <div><label>Nombre *</label><input required maxLength={180} value={name} onChange={e=>setName(e.target.value)}/></div>
- <div><label>Correo</label><input type="email" maxLength={200} value={email} onChange={e=>setEmail(e.target.value)}/></div>
- <div><label>Teléfono</label><input maxLength={50} value={phone} onChange={e=>setPhone(e.target.value)}/></div>
- <div><label>Interés inmobiliario</label><input maxLength={300} value={interest} onChange={e=>setInterest(e.target.value)}/></div>
- <div><label>Notas</label><textarea maxLength={2000} value={notes} onChange={e=>setNotes(e.target.value)}/></div>
- </div><p><button disabled={busy}>Crear registro</button></p></form></section>
- <div className="two"><section><h2>Directorio ({contacts.length})</h2><div className="items">{contacts.map(c=><div className={"item "+(selected?.id===c.id?"selected":"")} key={c.id} onClick={()=>selectContact(c)}><div className="row between"><strong>{c.name}</strong><span className="pill">{c.kind==="prospect"?"Posible":"Cliente"}</span></div><div className="muted">{c.email||c.phone||"Sin contacto"} · {c.status}</div></div>)}</div></section>
- <section>{selected?<><div className="row between"><h2>Expediente: {selected.name}</h2><span className="pill">{selected.kind==="prospect"?"Posible":"Nuevo cliente"}</span></div>
- <p className="muted">{selected.interest||"Sin interés declarado"}</p>
- <div className="row"><button className="secondary" disabled={busy} onClick={()=>{setEditing(!editing);setEdit({name:selected.name,email:selected.email||"",phone:selected.phone||"",interest:selected.interest||"",notes:selected.notes||""})}}>{editing?"Cancelar edición":"Editar datos"}</button></div>
- {editing&&<div className="edit-panel"><h3>Corrección de datos</h3><div className="grid">
- {(["name","email","phone","interest","notes"] as const).map(key=><div key={key}><label>{({name:"Nombre",email:"Correo",phone:"Teléfono",interest:"Interés",notes:"Notas"} as const)[key]}</label>{key==="notes"?<textarea value={edit[key]} onChange={e=>setEdit({...edit,[key]:e.target.value})}/>:<input value={edit[key]} onChange={e=>setEdit({...edit,[key]:e.target.value})}/>}</div>)}
- </div><p><button disabled={busy||!edit.name.trim()||(!edit.phone.trim()&&!edit.email.trim())} onClick={saveEdit}>Guardar cambios</button></p></div>}
- <div className="row">
- {selected.kind==="prospect"&&<button className="secondary" disabled={busy} onClick={convert}>Convertir a cliente</button>}
- <a href={"/api/contacts/"+selected.id+"/summary"} className="secondary">Descargar índice PDF</a><a href={"/api/contacts/"+selected.id+"/bundle"} className="secondary">Descargar borrador de expediente</a></div>
- <hr/><h3>Documentos y evidencia</h3><p className="muted">Carga JPG, PNG, WebP o PDF (máximo 8 MB). OCR local para imágenes; la captura extraída requiere revisión.</p>
- <input type="file" accept="image/jpeg,image/png,image/webp,application/pdf" onChange={e=>{setFile(e.target.files?.[0]||null);setOcr("");setReviewed(false)}}/>
- {file&&<div><p><button className="secondary" disabled={busy||!file.type.startsWith("image/")} onClick={extract}>Extraer texto de imagen (OCR)</button></p>
- <label>Texto OCR editable (opcional)</label><textarea value={ocr} onChange={e=>{setOcr(e.target.value);setReviewed(false)}} rows={5}/>
- {ocr&&<p><label><input style={{width:"auto"}} type="checkbox" checked={reviewed} onChange={e=>setReviewed(e.target.checked)}/> Confirmo haber revisado el texto contra el original</label></p>}
- <button disabled={busy||Boolean(ocr&&!reviewed)} onClick={upload}>Guardar documento original y extracción revisada</button></div>}
- <h3>Archivos vinculados ({docs.length})</h3><div className="items">{docs.map(d=><div className="item" key={d.id}><a href={"/api/documents/"+d.id}>{d.filename}</a><div className="muted">{d.size_bytes} bytes · OCR revisado: {d.reviewed_at?"sí":"no"}</div><div className="small muted">SHA-256: {d.sha256}</div></div>)}</div>
- <p className="notice">El índice y el borrador consolidado son documentos de consulta, NO certificados. Algunos archivos pueden no incorporarse al PDF; conserva siempre los originales.</p><h3>Historial de acciones</h3><div className="items">{activity.map(a=><div key={a.id} className="item"><strong>{({"contact.created":"Registro creado","contact.updated":"Datos modificados","prospect.converted":"Conversión a cliente","document.uploaded":"Documento incorporado"} as Record<string,string>)[a.action]||a.action}</strong><div className="muted">{new Date(a.created_at).toLocaleString("es-MX")} · {a.actor}</div></div>)}{!activity.length&&<p className="muted">Sin acciones registradas.</p>}</div>
- </>:<p className="muted">Selecciona un contacto para administrar su expediente.</p>}</section></div>
- {message&&<section><p role="status" className={message.includes("Error")?"error":"muted"}>{message}</p></section>}
- <section><h2>Estado de la primera entrega</h2><p>Registro manual, clasificación de prospectos y clientes, conversión trazable, carga de documentos originales, OCR asistido en navegador para imágenes e índice PDF. Pendientes: extracción de campos específicos, OCR de PDF escaneados, expediente consolidado, perfiles de acceso, CRM y trámites.</p></section>
+import {useState,useMemo} from "react";
+type Cell={text:string;formula:string};
+type Sheet={name:string;rows:Cell[][];width:number;hidden:boolean};
+type Book={file:File; sheets:Sheet[]};
+const empty:Cell={text:"",formula:""};
+const norm=(s:string)=>s.normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLowerCase().trim();
+const col=(n:number)=>{let out="";for(n++;n>0;n=Math.floor((n-1)/26))out=String.fromCharCode(65+(n-1)%26)+out;return out};
+const roles={owner:["responsable","asesor","agente","ejecutivo","encargado","colaborador","empleado","vendedor","asignado"],status:["estado","estatus","status","situacion","avance"],task:["actividad","tarea","gestion","seguimiento","pendiente","operacion","accion"]};
+type Mapping={owner:number;status:number;task:number};
+const defaultMap:Mapping={owner:-1,status:-1,task:-1};
+function suggest(row:Cell[]):Mapping{
+ const result={...defaultMap};
+ for(const key of Object.keys(roles) as (keyof Mapping)[]){
+ const matches=row.map((v,i)=>({i,s:norm(v.text)})).filter(v=>roles[key].some(word=>v.s===word||v.s.startsWith(word+" ")));
+ if(matches.length===1)result[key]=matches[0].i;
+ }return result;
+}
+function download(file:Blob,name:string){const url=URL.createObjectURL(file);const a=document.createElement("a");a.href=url;a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(url),1000)}
+export default function Hub(){
+ const [book,setBook]=useState<Book|null>(null),[sheetIndex,setSheetIndex]=useState(0),[header,setHeader]=useState(1),[map,setMap]=useState<Mapping>(defaultMap),[confirmed,setConfirmed]=useState(false),[query,setQuery]=useState(""),[person,setPerson]=useState(""),[page,setPage]=useState(0),[busy,setBusy]=useState(false),[error,setError]=useState("");
+ const sheet=book?.sheets[sheetIndex];
+ const rows=useMemo(()=>sheet?.rows.map((cells,i)=>({cells,row:i+1})).filter(r=>r.row>header&&r.cells.some(c=>c.text!==""||c.formula!==""))??[],[sheet,header]);
+ const get=(cells:Cell[],index:number)=>index>=0?(cells[index]?.text??"").trim():"";
+ const owners=useMemo(()=>{const out=new Map<string,number>();if(confirmed&&map.owner>=0)for(const r of rows){const name=get(r.cells,map.owner)||"(Sin responsable)";out.set(name,(out.get(name)??0)+1)}return [...out.entries()].sort((a,b)=>b[1]-a[1])},[rows,map,confirmed]);
+ const statuses=useMemo(()=>{const out=new Map<string,number>();if(confirmed&&map.status>=0)for(const r of rows){const s=get(r.cells,map.status)||"(Sin estado)";out.set(s,(out.get(s)??0)+1)}return [...out.entries()].sort((a,b)=>b[1]-a[1])},[rows,map,confirmed]);
+ const gaps=useMemo(()=>confirmed?rows.filter(r=>(map.owner>=0&&!get(r.cells,map.owner))||(map.status>=0&&!get(r.cells,map.status))||(map.task>=0&&!get(r.cells,map.task))):[],[rows,map,confirmed]);
+ const filtered=useMemo(()=>rows.filter(r=>(!person||(get(r.cells,map.owner)||"(Sin responsable)")===person)&&(!query||r.cells.some(c=>norm(c.text+" "+c.formula).includes(norm(query))))),[rows,person,map,query]);
+ function reset(s:Sheet){setHeader(1);setMap(suggest(s.rows[0]??[]));setConfirmed(false);setQuery("");setPerson("");setPage(0)}
+ async function read(file:File){
+  setBusy(true);setError("");setBook(null);
+  try{
+   if(!/\.xlsx$/i.test(file.name))throw Error("Selecciona un archivo .xlsx. Los .xls y .xlsm requieren conversión previa.");
+   if(file.size>10*1024*1024)throw Error("El archivo supera el límite de 10 MB.");
+   const Excel=await import("exceljs");const wb=new Excel.Workbook();await wb.xlsx.load(await file.arrayBuffer());
+   let total=0;const sheets:Sheet[]=[];
+   for(const ws of wb.worksheets){
+    const height=ws.rowCount,width=ws.columnCount;total+=height*width;
+    if(total>250000||width>150||height>15000)throw Error("El libro supera el límite de 250 mil celdas, 150 columnas o 15 mil filas por hoja. Divide una copia del archivo.");
+    const rows:Cell[][]=[];
+    for(let y=1;y<=height;y++){const row:Cell[]=[];for(let x=1;x<=width;x++){
+      const c=ws.getCell(y,x);const formula=c.formula||"";const value=c.value;
+      let text=c.text;
+      if(formula){const result=c.result;text=result===undefined||result===null?"":result instanceof Date?result.toISOString():typeof result==="object"?JSON.stringify(result):String(result)}
+      else if(value instanceof Date)text=value.toISOString();
+      row.push({text,formula});
+    }rows.push(row)}
+    sheets.push({name:ws.name,rows,width,hidden:ws.state!=="visible"});
+   }
+   if(!sheets.length)throw Error("No se encontraron hojas.");
+   setBook({file,sheets});setSheetIndex(0);reset(sheets[0]);
+  }catch(e){setError(e instanceof Error?e.message:String(e))}finally{setBusy(false)}
+ }
+ async function sample(){setBusy(true);setError("");try{
+ const Excel=await import("exceljs");const wb=new Excel.Workbook();const ws=wb.addWorksheet("Operaciones ficticias");
+ ws.addRows([["Responsable","Actividad","Estado","Inmueble"],["Ejemplo A","Visita","Pendiente","Casa de prueba 01"],["Ejemplo B","Integrar expediente","En proceso","Casa de prueba 02"],["Ejemplo A","Llamada","Concluido","Casa de prueba 03"],["","Revisar documentos","Pendiente","Casa de prueba 04"]]);
+ wb.addWorksheet("Inventario ficticio").addRows([["Inmueble","Precio"],["Casa de prueba 01",1000000]]);
+ const bytes=await wb.xlsx.writeBuffer();const file=new File([new Uint8Array(bytes)],"LM-DEMO-FICTICIO.xlsx");await read(file);
+ }catch(e){setError(String(e))}finally{setBusy(false)}}
+ const headers=sheet?.rows[header-1]??[];
+ return <><header><div className="row between"><div><p>LM / DIRECCIÓN DE OPERACIONES</p><h1 style={{fontSize:30}}>HUB INMOBILIARIO</h1><p>Información de origen · actividad del equipo · decisiones</p></div><span className="pill">Entorno de demostración</span></div></header>
+ <main><nav className="row"><a className="secondary" href="/clientes">Clientes y expedientes</a><a className="secondary" href="/operaciones">Propiedades y agenda</a></nav>
+ <section><h2>01 / Carga tu Excel</h2><p>Consulta un libro sin cambiar sus hojas, columnas ni el archivo original. Se procesa en la memoria de este navegador; no se guarda en el servidor ni se envía a un modelo de IA.</p><div className="row"><input type="file" accept=".xlsx" disabled={busy} onChange={e=>{const f=e.target.files?.[0];if(f)void read(f);e.target.value=""}}/><button className="secondary" disabled={busy} onClick={()=>void sample()}>Abrir ejemplo ficticio</button>{book&&<><button className="secondary" onClick={()=>download(book.file,book.file.name)}>Descargar original</button><button className="secondary" onClick={()=>{setBook(null);setConfirmed(false)}}>Cerrar libro</button></>}</div>
+ {busy&&<p role="status">Leyendo el libro...</p>}{error&&<p className="error" role="alert">{error}</p>}<p className="muted">Vista de datos, no réplica visual de Excel: no reproduce todos los formatos, gráficos o celdas combinadas. Las fórmulas se muestran como referencia y no se recalculan.</p></section>
+ {book&&sheet&&<><section><h2>02 / Información original</h2><p><strong>{book.file.name}</strong> · {book.sheets.length} hojas</p><div className="row">{book.sheets.map((s,i)=><button key={i} className={i===sheetIndex?"":"secondary"} onClick={()=>{setSheetIndex(i);reset(s)}}>{s.name}{s.hidden?" (oculta)":""}</button>)}</div><p className="muted">{sheet.rows.length} filas de origen · {sheet.width} columnas. La vista inferior incluye las filas posteriores al encabezado; la vista original no elimina filas vacías.</p>
+ <details><summary>Ver cuadrícula de origen (primeras 30 filas; el original íntegro se puede descargar)</summary><div style={{overflow:"auto",maxHeight:400}}><table style={{borderCollapse:"collapse",whiteSpace:"pre"}}><thead><tr><th>Fila</th>{Array.from({length:sheet.width},(_,i)=><th key={i}>{col(i)}</th>)}</tr></thead><tbody>{sheet.rows.slice(0,30).map((row,i)=><tr key={i}><th>{i+1}</th>{row.map((c,j)=><td key={j} style={{border:"1px solid #dbe2ed",padding:6}} title={c.formula?"="+c.formula:undefined}>{c.text|| (c.formula?"[sin valor calculado]":"")}</td>)}</tr>)}</tbody></table></div></details>
+ <div className="grid" style={{marginTop:16}}><div><label>Fila de encabezados</label><input type="number" min={1} max={Math.max(1,sheet.rows.length)} value={header} onChange={e=>{const n=Math.max(1,Math.min(Math.max(1,sheet.rows.length),Number(e.target.value)||1));setHeader(n);setMap(suggest(sheet.rows[n-1]??[]));setConfirmed(false);setPerson("");setPage(0)}}/></div>
+ {(["owner","status","task"] as const).map(key=><div key={key}><label>{{owner:"Responsable",status:"Estado",task:"Actividad"}[key]}</label><select value={map[key]} onChange={e=>{setMap({...map,[key]:Number(e.target.value)});setConfirmed(false);setPerson("");setPage(0)}}><option value={-1}>No disponible / sin asignar</option>{Array.from({length:sheet.width},(_,i)=><option key={i} value={i}>{col(i)} · {headers[i]?.text||"(sin título)"}</option>)}</select></div>)}</div><p><button disabled={map.owner<0&&map.status<0&&map.task<0} onClick={()=>{setConfirmed(true);setPerson("");setPage(0)}}>Confirmar columnas y analizar</button></p><p className="muted">Las sugerencias requieren confirmación humana; no se crean clientes, tareas ni responsables automáticamente.</p></section>
+ <section><h2>03 / Panel de dirección</h2><div className="grid"><div><strong className="metric">{rows.length}</strong><p>Filas con información</p></div><div><strong className="metric">{confirmed&&map.owner>=0?owners.filter(([name])=>name!=="(Sin responsable)").length:"—"}</strong><p>Responsables declarados</p></div><div><strong className="metric">{confirmed&&map.status>=0?statuses.length:"—"}</strong><p>Estados registrados</p></div><div><strong className="metric">{confirmed?gaps.length:"—"}</strong><p>Filas con campos mapeados vacíos</p></div></div>
+ {confirmed?<div className="grid"><div><h3>Trabajo por responsable</h3>{map.owner<0?<p>Sin columna confirmada.</p>:owners.map(([name,n])=><p key={name}><button className="secondary" onClick={()=>{setPerson(name);setPage(0)}}>{name} · {n} filas</button></p>)}</div><div><h3>Estados de la operación</h3>{map.status<0?<p>Sin columna confirmada.</p>:statuses.map(([s,n])=><p key={s}>{s} · {n}</p>)}</div><div><h3>Revisión de calidad</h3>{gaps.length?<p>Revisar filas {gaps.slice(0,30).map(r=>r.row).join(", ")}{gaps.length>30?" y más":""}.</p>:<p>No se detectan vacíos en los campos seleccionados.</p>}<p className="muted">No mide desempeño, horas trabajadas ni ventas; solo refleja lo escrito en el archivo.</p></div></div>:<p>Confirma las columnas para activar los resúmenes.</p>}</section>
+ <section><h2>04 / Registros de trabajo</h2><div className="row"><input placeholder="Buscar datos en esta hoja" value={query} onChange={e=>{setQuery(e.target.value);setPage(0)}}/>{person&&<button className="secondary" onClick={()=>{setPerson("");setPage(0)}}>Quitar filtro: {person}</button>}</div><p className="muted">{filtered.length} coincidencias · filas originales de {sheet.name}</p>
+ <div style={{overflow:"auto",maxHeight:540}}><table style={{borderCollapse:"collapse",minWidth:"100%"}}><thead><tr><th>Fila Excel</th>{Array.from({length:sheet.width},(_,i)=><th key={i} style={{textAlign:"left",padding:8,border:"1px solid #dbe2ed"}}>{col(i)} · {headers[i]?.text||"Sin título"}</th>)}</tr></thead><tbody>{filtered.slice(page*50,page*50+50).map(r=><tr key={r.row}><th>{r.row}</th>{r.cells.map((c,j)=><td key={j} style={{border:"1px solid #dbe2ed",padding:8,whiteSpace:"pre-wrap",minWidth:100}}>{c.text}{c.formula&&<div className="muted">={c.formula}{!c.text?" (sin valor calculado)":""}</div>}</td>)}</tr>)}</tbody></table></div>
+ <p className="row"><button disabled={page===0} onClick={()=>setPage(page-1)}>Anterior</button><span>Página {page+1} de {Math.max(1,Math.ceil(filtered.length/50))}</span><button disabled={(page+1)*50>=filtered.length} onClick={()=>setPage(page+1)}>Siguiente</button></p></section>
+ <section><h2>05 / Módulos de análisis</h2><div className="grid">{[["Lectura de Excel","Inventario de hojas y filas"],["Coordinación de equipo","Agrupación por responsable confirmado"],["Seguimiento operativo","Conteo por estado confirmado"],["Calidad de información","Detección de campos vacíos"]].map(([name,desc])=><div className="item" key={name}><strong>{name}</strong><p>{desc}</p><span className="pill">Reglas locales</span></div>)}</div><p className="notice">Estos módulos son análisis deterministas, no agentes de IA autónomos. No ejecutan acciones ni registran resultados en una base de datos. La integración de agentes, cuentas individuales y persistencia compartida está pendiente.</p></section></>}
+ <section><h2>Privacidad y alcance</h2><p className="notice">Usa únicamente archivos ficticios en esta demostración. No se debe incorporar información personal real hasta validar seguridad, permisos y almacenamiento. El HUB no altera los archivos ni el sistema SFI.</p></section>
  </main></>;
 }
