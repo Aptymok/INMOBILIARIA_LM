@@ -91,10 +91,11 @@ async function call(name:string,a:Record<string,unknown>,actor:string){
  }
  if(name==="lm_excel_pendientes"){
   const latest=await pool.query("SELECT id,filename,sheet_name,row_count,completed_at FROM excel_imports WHERE status='ready' ORDER BY completed_at DESC LIMIT 1");
-  if(!latest.rows.length)return {hoja:null,actividades:[],nota:"No hay una hoja Excel persistida."};
+  if(!latest.rows.length)return {hoja:null,actividades:[],pendientes_probables:[],nota:"No hay una hoja Excel persistida."};
   const limit=typeof a.limite==="number"&&Number.isInteger(a.limite)?Math.max(1,Math.min(100,a.limite)):50;
   const rows=await pool.query("SELECT row_number,COALESCE(mapped_owner,'') AS responsable,COALESCE(mapped_status,'') AS estado,COALESCE(mapped_task,'') AS actividad FROM excel_import_rows WHERE import_id=$1 AND NULLIF(mapped_task,'') IS NOT NULL ORDER BY row_number LIMIT $2",[latest.rows[0].id,limit]);
-  return {hoja:latest.rows[0],actividades:rows.rows,nota:"Texto original de Excel. El asistente debe separar lo que el archivo declara de sus propias inferencias."}
+  const pendientes=rows.rows.filter(v=>/(pend|por hacer|to do|abierto|en proceso|in progress|vencid|atras)/i.test(String(v.estado).normalize("NFD").replace(/[\u0300-\u036f]/g,"")));
+  return {hoja:latest.rows[0],actividades:rows.rows,pendientes_probables:pendientes,nota:"Pendientes probables clasificados por palabras del estado; confirma cada uno en el Excel. No se infiere vencimiento sin fecha."}
  }
  if(name==="lm_campanas"){
   const status=typeof a.estado==="string"?a.estado:null;if(status&&!["draft","approved","scheduled","published","paused"].includes(status))throw Error("Estado inválido");
