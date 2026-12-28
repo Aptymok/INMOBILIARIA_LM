@@ -21,7 +21,7 @@ function enabled(){return process.env.LM_MCP_ENABLED==="1"&&!!origin()&&!!proces
 function obj(v:unknown):v is Record<string,unknown>{return !!v&&typeof v==="object"&&!Array.isArray(v)}
 function str(v:unknown,max:number){if(typeof v!=="string"||!v.trim()||v.length>max)throw Error("Campo requerido o inválido");return v}
 function esc(s:string){return s.replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]!))}
-function path(req:NextRequest){return req.nextUrl.pathname.replace(/^\/api\/mcp\/?/,"")}
+function path(req:NextRequest){const p=req.nextUrl.pathname;if(p==="/.well-known/oauth-protected-resource"||p==="/.well-known/oauth-protected-resource/api/mcp")return "resource-metadata";if(p==="/.well-known/oauth-authorization-server")return "server-metadata";return p.replace(/^\/api\/mcp\/?/,"")}
 function resource(){return origin()+"/api/mcp"}
 function unauthorized(){return json({error:"invalid_token"},401,{"WWW-Authenticate":'Bearer resource_metadata="'+origin()+'/.well-known/oauth-protected-resource", scope="'+scope+'"'})}
 function unauthorizedRpc(id:unknown){const challenge='Bearer resource_metadata="'+origin()+'/.well-known/oauth-protected-resource", error="invalid_token", error_description="Sign in to LM HUB to use this tool"';return NextResponse.json({jsonrpc:"2.0",id,result:{content:[{type:"text",text:"Authentication required. Connect your LM account to use this tool."}],_meta:{"mcp/www_authenticate":[challenge]},isError:true}},{headers:{...headers,"WWW-Authenticate":challenge}})}
