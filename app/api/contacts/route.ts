@@ -2,7 +2,7 @@ import {validCategories,validOrigin,categoryLabels} from "@/lib/categories";
 import {actorName} from "@/lib/auth";
 import { NextRequest, NextResponse } from "next/server";
 import { db } from "@/lib/db";
-import { limited } from "@/lib/validation";
+import { limited,contactFieldError } from "@/lib/validation";
 export const runtime="nodejs";export const dynamic="force-dynamic";
 export async function GET(req:NextRequest){
  try{const category=req.nextUrl.searchParams.get("category"),kind=req.nextUrl.searchParams.get("kind"),status=req.nextUrl.searchParams.get("status");if(category!==null&&!Object.hasOwn(categoryLabels,category)||kind!==null&&!["prospect","client"].includes(kind))return NextResponse.json({error:"Filtro inválido"},{status:400});const {rows}=await db().query("SELECT id,kind,name,email,phone,interest,notes,status,created_at,converted_at,owner_user_id,categories,origin_channel FROM contacts WHERE ($1::text IS NULL OR $1=ANY(categories)) AND ($2::text IS NULL OR kind=$2) AND ($3::text IS NULL OR status=$3) ORDER BY created_at DESC LIMIT 250",[category,kind,status]);return NextResponse.json(rows,{headers:{"Cache-Control":"no-store"}});}
@@ -14,7 +14,7 @@ export async function POST(req:NextRequest){
  if(!name)return NextResponse.json({error:"Nombre requerido"},{status:400});
  const kind=data.kind==="client"?"client":"prospect";
  const email=limited(data.email,200).toLowerCase(),phone=limited(data.phone,50);
- if(email&&!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email))return NextResponse.json({error:"Correo electrónico inválido"},{status:400});
+ const error=contactFieldError(name,phone,email);if(error)return NextResponse.json({error},{status:400});
  if(!email&&!phone)return NextResponse.json({error:"Agrega un medio de contacto: teléfono o correo"},{status:400});
  const pool=db();const client=await pool.connect();
  try{

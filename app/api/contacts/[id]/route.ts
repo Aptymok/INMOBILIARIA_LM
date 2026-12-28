@@ -1,7 +1,7 @@
 import {actorName} from "@/lib/auth";
 import {NextRequest,NextResponse} from "next/server";
 import {db} from "@/lib/db";
-import {limited,validUuid} from "@/lib/validation";
+import {limited,validUuid,contactFieldError} from "@/lib/validation";
 export const runtime="nodejs";export const dynamic="force-dynamic";
 export async function PATCH(req:NextRequest,{params}:{params:Promise<{id:string}>}){
  const {id}=await params;
@@ -12,7 +12,7 @@ export async function PATCH(req:NextRequest,{params}:{params:Promise<{id:string}
   const name=limited(raw.name,180),email=limited(raw.email,200).toLowerCase(),phone=limited(raw.phone,50);
   if(!name)return NextResponse.json({error:"El nombre es obligatorio"},{status:400});
   if(!email&&!phone)return NextResponse.json({error:"Se requiere teléfono o correo"},{status:400});
-  if(email&&!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email))return NextResponse.json({error:"Correo inválido"},{status:400});
+  const error=contactFieldError(name,phone,email);if(error)return NextResponse.json({error},{status:400});
   const c=await db().connect();
   try{
    await c.query("BEGIN");

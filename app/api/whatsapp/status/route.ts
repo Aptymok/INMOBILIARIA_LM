@@ -1,0 +1,3 @@
+import {requestActor,json,sameOrigin} from '@/lib/auth';import {NextRequest} from 'next/server';import {waStatus,probeMeta} from '@/lib/whatsapp';export const dynamic='force-dynamic';export const runtime='nodejs';
+export async function GET(){try{if((await requestActor()).role!=='director')return json({error:'No autorizado'},403);return json(waStatus())}catch{return json({error:'No se pudo consultar'},503)}}
+export async function POST(req:NextRequest){if(!sameOrigin(req))return json({error:'Origen no autorizado'},403);try{if((await requestActor()).role!=='director')return json({error:'No autorizado'},403);return json(await probeMeta())}catch{return json({error:'No se pudo consultar'},503)}}
