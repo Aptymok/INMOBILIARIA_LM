@@ -10,7 +10,8 @@ const optionalScope="offline_access";
 const importScope="lm:import";
 const supportedScopes=[scope,optionalScope,importScope];
 const kinds=["casas","campanas","pendientes","estrategia","respuestas"];
-const callbacks=new Set(["https://chatgpt.com/connector_platform_oauth_redirect","https://claude.ai/api/mcp/auth_callback"]);
+const claudeCallback="https://claude.ai/api/mcp/auth_callback";
+const callbacks=new Set(["https://chatgpt.com/connector_platform_oauth_redirect",claudeCallback]);
 const uuid=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const hash=(s:string)=>createHash("sha256").update(s).digest("hex");
 const rand=()=>randomBytes(32).toString("base64url");
@@ -23,6 +24,9 @@ function str(v:unknown,max:number){if(typeof v!=="string"||!v.trim()||v.length>m
 function esc(s:string){return s.replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]!))}
 function path(req:NextRequest){const p=req.nextUrl.pathname;if(p==="/.well-known/oauth-protected-resource"||p==="/.well-known/oauth-protected-resource/api/mcp")return "resource-metadata";if(p==="/.well-known/oauth-authorization-server")return "server-metadata";return p.replace(/^\/api\/mcp\/?/,"")}
 function resource(){return origin()+"/api/mcp"}
+// RFC 8707 permits a predefined resource when omitted. Claude has omitted it in real authorization requests.
+// Only its exact registered callback receives this compatibility; empty, duplicate and foreign values never do.
+function validResource(p:URLSearchParams,allowOmission:boolean){const values=p.getAll("resource");return values.length===0?allowOmission:values.length===1&&values[0]===resource()}
 function unauthorized(){return json({error:"invalid_token"},401,{"WWW-Authenticate":'Bearer resource_metadata="'+origin()+'/.well-known/oauth-protected-resource", scope="'+scope+'"'})}
 function unauthorizedRpc(id:unknown){const challenge='Bearer resource_metadata="'+origin()+'/.well-known/oauth-protected-resource", error="invalid_token", error_description="Sign in to LM HUB to use this tool"';return NextResponse.json({jsonrpc:"2.0",id,result:{content:[{type:"text",text:"Authentication required. Connect your LM account to use this tool."}],_meta:{"mcp/www_authenticate":[challenge]},isError:true}},{headers:{...headers,"WWW-Authenticate":challenge}})}
 function adminRequired(){return new NextResponse("Autenticación requerida para autorizar LM HUB.",{status:401,headers:{...headers,"WWW-Authenticate":'Basic realm="LM HUB authorization"',"Cache-Control":"no-store"}})}
@@ -35,7 +39,7 @@ async function authorizeValues(p:URLSearchParams){
  for(const key of ["client_id","redirect_uri","code_challenge","code_challenge_method","response_type","state","scope","resource"])if(p.getAll(key).length>1)throw Error("invalid_request");
  const client=str(p.get("client_id"),100),redirect=str(p.get("redirect_uri"),1000),challenge=str(p.get("code_challenge"),100),state=p.get("state")||"";
  const requestedScopes=(p.get("scope")||scope).trim().split(/\s+/);
- if(!validCallback(redirect)||!/^[-_A-Za-z0-9]{43}$/.test(challenge)||p.get("code_challenge_method")!=="S256"||p.get("response_type")!=="code"||state.length>1000||!requestedScopes.includes(scope)||requestedScopes.some(v=>!supportedScopes.includes(v))||new Set(requestedScopes).size!==requestedScopes.length||p.get("resource")!==resource())throw Error("invalid_request");
+ if(!validCallback(redirect)||!/^[-_A-Za-z0-9]{43}$/.test(challenge)||p.get("code_challenge_method")!=="S256"||p.get("response_type")!=="code"||state.length>1000||!requestedScopes.includes(scope)||requestedScopes.some(v=>!supportedScopes.includes(v))||new Set(requestedScopes).size!==requestedScopes.length||!validResource(p,redirect===claudeCallback))throw Error("invalid_request");
  const q=await db().query("SELECT id FROM lm_mcp_clients WHERE id=$1 AND redirect_uri=$2",[client,redirect]);if(!q.rows.length)throw Error("invalid_client");
  return {client,redirect,challenge,state,scope:requestedScopes.join(" ")};
 }
@@ -140,7 +144,9 @@ export async function POST(req:NextRequest){
  if(p==="authorize"){const actor=await director(req);if(!actor)return adminRequired();if(req.headers.get("origin")!==origin())return oauthError("invalid_request",403);const form=new URLSearchParams(await req.text());const decisions=form.getAll("decision");if(decisions.length!==1||!["allow","deny"].includes(decisions[0]))return oauthError("invalid_request");const v=await authorizeValues(form);const target=new URL(v.redirect);target.searchParams.set("iss",origin());if(v.state)target.searchParams.set("state",v.state);if(decisions[0]!=="allow"){target.searchParams.set("error","access_denied");return NextResponse.redirect(target,303)}if(v.scope.split(/\s+/).includes(importScope)&&(form.getAll("import_consent").length!==1||form.get("import_consent")!=="yes"))return oauthError("access_denied",403);const code=rand();await db().query("INSERT INTO lm_mcp_codes(hash,client_id,redirect_uri,challenge,resource,actor,scope,expires_at) VALUES($1,$2,$3,$4,$5,$6,$7,now()+interval '5 minutes')",[hash(code),v.client,v.redirect,v.challenge,resource(),actor.username,v.scope]);target.searchParams.set("code",code);return NextResponse.redirect(target,303)}
  if(p==="token"){
   const raw=await req.text();if(raw.length>10000)return oauthError("invalid_request");const f=new URLSearchParams(raw);
-  if(f.getAll("resource").length!==1||f.get("resource")!==resource())return oauthError("invalid_grant");
+  let claudeOmission=false;
+  if(!f.has("resource")&&f.getAll("client_id").length===1){const registered=await db().query("SELECT id FROM lm_mcp_clients WHERE id=$1 AND redirect_uri=$2",[f.get("client_id"),claudeCallback]);claudeOmission=!!registered.rowCount}
+  if(!validResource(f,claudeOmission))return oauthError("invalid_grant");
   const c=await db().connect();
   try{
    await c.query("BEGIN");

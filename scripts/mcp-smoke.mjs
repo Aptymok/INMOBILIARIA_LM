@@ -18,6 +18,26 @@ try{
  const authArgs=new URLSearchParams({client_id:clientId,redirect_uri:redirect,response_type:"code",code_challenge:challenge,code_challenge_method:"S256",state:"ci",scope:"lm:operations offline_access",resource});
  const wrongResource=new URLSearchParams(authArgs);wrongResource.set("resource",base);assert.equal((await fetch(endpoint+"/authorize?"+wrongResource,{headers:{Authorization:basic}})).status,400);
  const missingResource=new URLSearchParams(authArgs);missingResource.delete("resource");assert.equal((await fetch(endpoint+"/authorize?"+missingResource,{headers:{Authorization:basic}})).status,400);
+ // Claude's registered client sometimes omits RFC 8707 resource. Keep compatibility scoped to this exact callback and canonical audience.
+ const claudeRedirect="https://claude.ai/api/mcp/auth_callback";const claudeRegistration=await post(endpoint+"/register",{redirect_uris:[claudeRedirect]});assert.equal(claudeRegistration.status,201);const claudeClient=(await claudeRegistration.json()).client_id;
+ try{
+  const ca=new URLSearchParams(authArgs);ca.set("client_id",claudeClient);ca.set("redirect_uri",claudeRedirect);ca.set("scope","lm:operations offline_access lm:import");ca.delete("resource");
+  assert.equal((await fetch(endpoint+"/authorize?"+ca,{redirect:"manual"})).status,303,"Claude omitted resource before login");
+  assert.equal((await fetch(endpoint+"/authorize?"+ca,{headers:{Authorization:basic}})).status,200);
+  for(const invalid of ["",base,resource+"/unexpected"]){const a=new URLSearchParams(ca);a.set("resource",invalid);assert.equal((await fetch(endpoint+"/authorize?"+a,{headers:{Authorization:basic}})).status,400)}
+  const duplicate=new URLSearchParams(ca);duplicate.append("resource",resource);duplicate.append("resource",resource);assert.equal((await fetch(endpoint+"/authorize?"+duplicate,{headers:{Authorization:basic}})).status,400);
+  ca.set("decision","allow");ca.set("import_consent","yes");const approvedClaude=await fetch(endpoint+"/authorize",{method:"POST",headers:{Authorization:basic,Origin:base,"Content-Type":"application/x-www-form-urlencoded"},body:ca,redirect:"manual"});assert.equal(approvedClaude.status,303);
+  const cc=new URL(approvedClaude.headers.get("location"));assert.equal(cc.origin+cc.pathname,claudeRedirect);assert.equal(cc.searchParams.get("iss"),base);
+  const ct=new URLSearchParams({grant_type:"authorization_code",code:cc.searchParams.get("code"),client_id:claudeClient,redirect_uri:claudeRedirect,code_verifier:verifier});
+  const exchangeClaude=body=>fetch(endpoint+"/token",{method:"POST",headers:{"Content-Type":"application/x-www-form-urlencoded"},body});
+  for(const invalid of ["",base,resource+"/unexpected"]){const t=new URLSearchParams(ct);t.set("resource",invalid);assert.equal((await exchangeClaude(t)).status,400)}
+  const dt=new URLSearchParams(ct);dt.append("resource",resource);dt.append("resource",resource);assert.equal((await exchangeClaude(dt)).status,400);
+  const cr=await exchangeClaude(ct);assert.equal(cr.status,200,await cr.clone().text());const ci=await cr.json();assert.ok(ci.refresh_token);
+  const audiences=await pool.query("SELECT DISTINCT resource FROM lm_mcp_tokens WHERE client_id=$1",[claudeClient]);assert.deepEqual(audiences.rows,[{resource}]);
+  const r1=await exchangeClaude(new URLSearchParams({grant_type:"refresh_token",client_id:claudeClient,refresh_token:ci.refresh_token}));assert.equal(r1.status,200);assert.ok((await r1.json()).refresh_token);
+  assert.equal((await exchangeClaude(ct)).status,400);
+  console.log("OK: Claude resource omission only for its registered callback; canonical token audience, PKCE, refresh, explicit empty/wrong/duplicate rejection.");
+ }finally{await pool.query("DELETE FROM lm_mcp_tokens WHERE client_id=$1",[claudeClient]);await pool.query("DELETE FROM lm_mcp_codes WHERE client_id=$1",[claudeClient]);await pool.query("DELETE FROM lm_mcp_clients WHERE id=$1",[claudeClient])}
  const injected=await fetch(endpoint+"/authorize?"+authArgs.toString()+"&decision=allow",{headers:{Authorization:basic}});assert.equal(injected.status,200);const consentHtml=await injected.text();assert.ok(!/type="hidden" name="decision"/.test(consentHtml));
  const forged=new URLSearchParams(authArgs);forged.append("decision","allow");forged.append("decision","deny");const forgedPost=await fetch(endpoint+"/authorize",{method:"POST",headers:{Authorization:basic,Origin:base,"Content-Type":"application/x-www-form-urlencoded"},body:forged,redirect:"manual"});assert.equal(forgedPost.status,400);
  const consent=await fetch(endpoint+"/authorize?"+authArgs,{headers:{Authorization:basic}});assert.equal(consent.status,200);assert.equal(consent.headers.get("referrer-policy"),"strict-origin","Consent form must preserve the same-origin POST Origin without leaking the full URL");
