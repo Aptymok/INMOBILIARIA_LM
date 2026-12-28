@@ -1,57 +1,30 @@
-# INMOBILIARIA LM — Puente operativo local (19 noviembre 2026)
+# Luis Murillo Inmobiliaria — guía de operación
 
-## Decisión de costo y ejecución
+## Acceso
 
-**Ruta inmediata**: aplicación Next.js existente + PostgreSQL 16 local. No se exige suscripción a SaaS, dominio adicional, servicio de IA ni pago por usuario. El software del repositorio no impone cuota mensual; **no se contabilizan** equipo, electricidad, conectividad, mantenimiento, respaldo ni operación humana. Una publicación pública con datos personales no está autorizada por el estado actual de seguridad.
+- Sitio comercial: https://inmobiliaria.luismurillo.co/
+- Consola privada: https://inmobiliaria.luismurillo.co/login
+- Conector de Claude y otros clientes MCP: https://inmobiliaria-lm.vercel.app/api/mcp
 
-**Capacidades**: directorio y conversión de contactos; carga documental y revisión OCR para imágenes; registro de propiedades con código único y estados; programación y cierre de seguimientos; vinculación de interesados y propiedades; auditoría básica e índice/borrador documental.
+Usa una cuenta individual. La plataforma no requiere una suscripción extra a un CRM ni una API de IA para operar. Los costos de infraestructura, dominios y servicios externos son independientes. Las cuentas deben entregarse por un medio seguro, nunca en el repositorio.
 
-## Inicio simplificado en Windows\n\nCon Docker Desktop y Node.js 22 instalados, ejecutar desde PowerShell en el repositorio: `.\\INICIAR_LM.ps1`. El script crea una contraseña individual de demostración en `.env.local`, arranca la base local, instala dependencias y ejecuta las migraciones. No cambia la política de seguridad: exclusivamente datos ficticios. Si PowerShell bloquea scripts, ejecutar desde una consola con política apropiada administrada por el usuario; no desactivar protecciones globalmente.\n\n## Arranque en una computadora, solo pruebas con datos ficticios
+## Primer día
 
-Requisitos: Docker con Docker Compose, Node.js 22 y npm. En carpeta del repositorio:
+1. En **Dirección**, consulta los conteos de expedientes, proyectos, tareas, inventario y las acciones pendientes. Los enlaces llevan a la pantalla correspondiente. Cero registros no significa que una capacidad esté deshabilitada.
+2. En **Equipo**, crea cuentas de asesor solamente para colaboradores reales y asigna sus expedientes. Un asesor observa únicamente su trabajo y los expedientes asignados; no tiene acceso administrativo. Dirección puede suspender el acceso.
+3. En **Clientes**, revisa los datos importados y clasifica cada contacto según la evidencia: comprador, vendedor, captación u otro servicio. No inventes información faltante. En **Libros** se conservan los archivos completos y sus hojas; en **Entradas** se revisa la fila de origen y se confirma la incorporación. No se modifica el Excel original.
+4. En **Proyectos**, usa los filtros sin responsable/sin tareas/planificados. Elige un proyecto y edita su objetivo, responsable, fecha, contacto e inmueble. Crea las tareas necesarias, con responsable, plazo y prioridad. Los cambios de estado se registran y no se termina un proyecto con tareas abiertas. No se reasignan tareas anteriores al cambiar al responsable del proyecto.
+5. En **Agenda**, programa gestiones y vincula contactos con propiedades. Registra cada comunicación realmente realizada en el CRM y su próximo seguimiento.
+6. En **Inmuebles / utilidad**, incorpora las captaciones revisadas y sus costos. En **Agenda / Operaciones** registra inventario real y verifica disponibilidad. En **Catálogo** prepara las fichas, con fotografías revisadas, descripción, precio, autorización y disponibilidad. Publicar es una acción explícita; reservar o cerrar retira automáticamente la ficha pública.
+7. En **Operaciones comerciales**, registra negociación, contrato, reserva, cierre, comisiones y cobros con sus fechas, montos y evidencia. En **Proyectos** conserva partidas, presupuestos y costos reales.
+8. En **Métricas**, consulta eventos agregados propios. No son visitantes únicos ni conversiones atribuidas. Las plataformas externas requieren autorización y fuentes conectadas; si no existen, no se muestran datos inventados.
 
-1. Ejecutar `docker compose up -d` (PostgreSQL disponible solo desde la propia computadora en 127.0.0.1:5432).
-2. Crear `.env.local` con:
-   ```ini
-   DATABASE_URL=postgresql://lm_local:local_demo_change_before_real_use@127.0.0.1:5432/inmobiliaria_lm
-   ADMIN_USER=admin
-   ADMIN_PASSWORD=REEMPLAZAR_CON_CLAVE_LARGA_Y_UNICA
-   ```
-3. Ejecutar `npm install`.
-4. Ejecutar `npm run db` (aplica migraciones incrementales 001 y 002).
-5. Ejecutar `npm run dev`.
-6. Abrir `http://localhost:3000`. Entrar al directorio; en **Operaciones** crear una propiedad ficticia, programar una gestión y vincular un contacto ficticio.
-7. Para detener la aplicación: Ctrl+C; detener PostgreSQL con `docker compose stop`. Los datos de ensayo persisten en el volumen Docker. **No ejecutar `docker compose down -v` si se requiere conservarlos.**
+## Antes de abrir el formulario de captación
 
-Las credenciales de la base del archivo compose son exclusivamente para la demostración LOCAL y **no son seguras para redes o datos reales**. Usar una contraseña propia de acceso a la aplicación. No subir `.env.local` al repositorio. **No publicar el puerto 3000 en una red accesible ni compartir la base de datos**.
+El formulario público solo se activa al configurar y aprobar identidad legal del responsable, domicilio, medio de contacto para derechos de privacidad, versión y URL del aviso. Luis debe proporcionar y confirmar dichos datos; no se deducen del dominio ni del correo. El sitio y el teléfono público pueden estar disponibles mientras tanto. No se publica información privada de los contactos.
 
-## Ensayo de aceptación (ficticio)
+Variables de producción: `LM_PRIVACY_CONTROLLER`, `LM_PRIVACY_ADDRESS`, `LM_PRIVACY_CONTACT`, `LM_PRIVACY_VERSION`, `LM_PRIVACY_NOTICE_URL`, `LM_PRIVACY_APPROVED=1`, `LM_PUBLIC_INTAKE_ENABLED=1`. No activar antes de aprobación real. `LM_PUBLIC_ORIGIN` identifica el sitio público; `LM_MCP_ORIGIN` identifica exclusivamente el recurso OAuth estable y no debe cambiar sin migración coordinada.
 
-1. Alta de un prospecto e identificación única.
-2. Alta de una propiedad con código `LM-DEMO-001`.
-3. Asociar prospecto y propiedad.
-4. Programar llamada con fecha y hora; comprobar el tablero.
-5. Marcar llamada realizada y verificar que deja de estar pendiente.
-6. Apartar la propiedad y comprobar la actualización.
-7. Registrar un documento ficticio y revisar la bitácora del contacto.
-8. Reiniciar la aplicación y verificar que persisten contactos, propiedad y seguimiento.
+## Mantenimiento y verificación
 
-## Evolución frente a lo que requiere el negocio
-
-| Necesidad | Estado actual | Pendiente / condición de salida |
-|---|---|---|
-| Contactos y expedientes | Código disponible; probado parcialmente en CI | Autenticación individual, permisos por expediente, revisión legal |
-| Inventario de propiedades | Código nuevo | Validar casos reales sin información sensible |
-| Seguimiento comercial | Código nuevo | Recordatorios y asignaciones por usuario, prueba navegador |
-| Relación interesado–propiedad | Código nuevo | Filtros de compatibilidad y ciclo de negociación |
-| Operación inmobiliaria completa | No observada | Contratos, comisiones, cierre, conciliación, autorización |
-| Publicación en internet | No configurada | TLS, RBAC, protección antiabuso, controles de documentos, restauración de backup |
-| Datos personales reales | Bloqueado | Consentimiento/aviso privacidad, retención, cifrado, antimalware, controles y respaldo |
-
-## Costos y decisiones
-
-- **Local**: cero cuotas de SaaS impuestas por este diseño; recursos del equipo y mantenimiento no son gratis.
-- **Nube**: costo desconocido hasta elegir infraestructura, volumen de archivos, respaldos y usuarios; no activar proveedores sin aprobación de gasto.
-- **No añadir** CRM externo, motores de IA de pago ni nuevas bases de datos: duplicarían capacidades o introducirían gastos antes de demostrar necesidad.
-- **Siguiente gate de seguridad**: usuarios individuales, roles por contacto/expediente, respaldos probados y política de datos. La contraseña HTTP compartida es solo una barrera inicial.
-- **Medición del valor**: verificar que un usuario puede ir de prospecto → interés en propiedad → gestión programada → cierre de gestión en una sola sesión, con persistencia y sin duplicaciones.
+El código y migraciones viven en el repositorio, y los datos privados en la base dedicada LM. No depositar hojas, documentos, sesiones o claves reales en GitHub. Las pruebas de CI usan una base desechable y datos ficticios; no alteran producción. Los respaldos, retención, permisos y restauración deben revisarse periódicamente. Las campañas pueden prepararse y aprobarse internamente; no se envían automáticamente ni imputan gastos de publicidad.

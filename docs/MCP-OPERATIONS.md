@@ -24,9 +24,9 @@ Antes de activar MCP, ejecuta \`npm run db\` una vez con la conexión de la base
 
 1. Abre Claude → Customize → Connectors.
 2. Añade un conector personalizado.
-3. Usa la URL pública exacta \`https://<dominio-estable-de-LM>/api/mcp\`.
+3. Usa la URL pública exacta \`https://inmobiliaria-lm.vercel.app/api/mcp\`.
 4. Selecciona autenticación OAuth y, en OAuth client, usa **Register automatically**.
-5. Conecta y autoriza en LM con las credenciales de administración.
+5. Conecta e inicia sesión en LM con tu cuenta individual de dirección. Lee el consentimiento y confirma depósito de importaciones si lo necesitas.
 6. Activa el conector en la conversación.
 
 Claude ofrece conectores remotos MCP también en el plan Free, con límite de un conector personalizado para usuarios Free.
@@ -38,12 +38,12 @@ En una cuenta y espacio de trabajo que permita servidores MCP personalizados, ab
 ## Primer encargo recomendado para GPT o Claude
 
 ```text
-Prepara el informe operativo de LM de hoy. Consulta el inventario propio, las propiedades importadas desde Excel, el trabajo por responsable, las actividades, la agenda y las campañas existentes. Investiga oportunidades inmobiliarias comparables en Aguascalientes usando tus fuentes públicas disponibles y conserva los enlaces y fechas. Separa claramente lo registrado por LM, lo declarado en Excel, la evidencia externa, las inferencias y lo que no se conoce. Identifica pendientes por responsable y campañas que todavía requieren revisión. Prepara propuestas de casas, estrategia comercial y contenido para redes. Guarda los reportes y campañas como borradores en LM. No envíes mensajes ni publiques contenido.
+Prepara el informe operativo de LM de hoy. Consulta el inventario propio, las propiedades importadas desde Excel, el trabajo por responsable, las actividades, la agenda y las campañas existentes. Investiga oportunidades inmobiliarias comparables en Aguascalientes usando tus fuentes públicas disponibles y conserva los enlaces y fechas. Separa claramente lo registrado por LM, lo declarado en Excel, la evidencia externa, las inferencias y lo que no se conoce. Identifica pendientes por responsable y campañas que todavía requieren revisión. Prepara propuestas de casas, estrategia comercial y contenido para redes. Guarda los reportes y campañas como borradores en LM únicamente cuando Luis confirme. No envíes mensajes ni publiques contenido.
 ```
 
 ## Qué puede hacer el asistente
 
-- Consultar propiedades registradas y su estado declarado.
+- Consultar propiedades registradas y su estado declarado. `lm_resumen` devuelve conteos de preparación operativa, proyectos sin responsable/tareas, expedientes, inventario publicado y estados de captación y medición, sin nombres ni datos de contacto.
 - Leer la última hoja Excel persistida, agrupada por responsable y estado.
 - Leer las actividades mapeadas desde Excel.
 - Consultar pendientes de agenda agregados.
@@ -70,11 +70,11 @@ GPT o Claude puede crear una campaña como borrador. Un administrador puede apro
 
 - Los tokens de acceso duran una hora y se renuevan mediante refresh token rotativo cuando se concede \`offline_access\`.
 - Los códigos OAuth son de un solo uso y usan PKCE S256.
-- La autorización del usuario exige autenticación administrativa y consentimiento.
+- La autorización exige una cuenta activa de dirección y consentimiento. El recurso OAuth se mantiene vinculado a la URL canónica aunque el cliente registrado de Claude omita el parámetro opcional de compatibilidad; un recurso incorrecto es rechazado.
 - Los reportes y campañas son borradores; sus afirmaciones y fuentes requieren revisión.
 - Los datos reales de clientes, teléfonos, documentos y expedientes no se exponen mediante las herramientas MCP de esta versión.
 - Las actividades importadas reflejan lo escrito en Excel; no prueban productividad ni desempeño.
-- No hay cuentas individuales de empleados ni trazabilidad por persona mientras se use una sola cuenta administrativa.
+- Existen cuentas individuales de dirección y asesor, sesiones y revocación. Solo dirección puede autorizar el MCP. No compartas una cuenta entre empleados.
 - No hay envío de WhatsApp, recepción de mensajes ni publicación automática en redes sociales.
 
 ## Validación antes de abrir a la empresa
