@@ -78,3 +78,4 @@ jobs:
           node scripts/crm-metrics-smoke.mjs || { cat /tmp/lm-next.log; exit 1; }
           node scripts/deals-smoke.mjs || { cat /tmp/lm-next.log; exit 1; }
           node scripts/project-costs-smoke.mjs || { cat /tmp/lm-next.log; exit 1; }
+          node scripts/individual-mcp-smoke.mjs || { cat /tmp/lm-next.log; exit 1; }
