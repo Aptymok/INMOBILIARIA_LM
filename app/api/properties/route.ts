@@ -1,3 +1,4 @@
+import {actorName} from "@/lib/auth";
 import {NextRequest,NextResponse} from "next/server";
 import {db} from "@/lib/db";
 import {limited} from "@/lib/validation";
@@ -18,7 +19,7 @@ export async function POST(req:NextRequest){
   const c=await db().connect();try{
    await c.query("BEGIN");
    const {rows}=await c.query("INSERT INTO properties(code,title,municipality,neighborhood,category,operation,price_mxn,notes) VALUES($1,$2,$3,$4,$5,$6,$7,$8) RETURNING id,code,title",[code,title,municipality,limited(d.neighborhood,120),category,operation,price,limited(d.notes,2000)]);
-   await c.query("INSERT INTO activity_log(actor,action,details) VALUES($1,'property.created',$2::jsonb)",[process.env.ADMIN_USER||"admin",JSON.stringify({propertyId:rows[0].id,code})]);
+   await c.query("INSERT INTO activity_log(actor,action,details) VALUES($1,'property.created',$2::jsonb)",[await actorName(),JSON.stringify({propertyId:rows[0].id,code})]);
    await c.query("COMMIT");return NextResponse.json(rows[0],{status:201});
   }catch(e){await c.query("ROLLBACK");if((e as {code?:string}).code==="23505")return NextResponse.json({error:"Ya existe ese código de propiedad"},{status:409});throw e;}finally{c.release();}
  }catch(e){console.error(e);return NextResponse.json({error:"No fue posible crear la propiedad"},{status:500});}

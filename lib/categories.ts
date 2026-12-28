@@ -1,0 +1,8 @@
+// Relationship stage and services are separate axes. Categories are explicitly selected, never inferred from an expense entry.
+export const categoryLabels={propietario:'Propietario',captacion:'Captación de inmueble',comprador:'Posible comprador',vendedor:'Posible vendedor',arrendador:'Ofrece inmueble en renta',arrendatario:'Busca inmueble en renta',mejoravit:'Mejoravit',credito_infonavit:'Crédito / Infonavit',remodelacion_reparacion:'Remodelación y reparación',construccion:'Construcción',cotizacion:'Cotización',gestoria:'Gestoría y trámites',avaluo:'Avalúo',traspaso_escritura:'Traspaso y escritura',venta:'Venta / compra',renta:'Renta',otro:'Otro'} as const;
+export type Category=keyof typeof categoryLabels;
+export const originLabels={publicidad:'Publicidad',marketing:'Marketing',referido:'Referido',redes:'Redes sociales',whatsapp:'WhatsApp',telefono:'Teléfono',web:'Sitio web',excel:'Excel',mcp:'MCP',otro:'Otro'} as const;
+export const stageLabels={new:'Nuevo',contacted:'Contactado',qualified:'Calificado',discarded:'Descartado',integration:'En integración',active:'Activo',inactive:'Inactivo'} as const;
+export const stagesFor=(kind:string)=>kind==='client'?['integration','active','inactive']:['new','contacted','qualified','discarded'];
+export function validCategories(v:unknown):v is Category[]{return Array.isArray(v)&&v.length<=Object.keys(categoryLabels).length&&v.every(x=>typeof x==='string'&&Object.hasOwn(categoryLabels,x))&&new Set(v).size===v.length}
+export function validOrigin(v:unknown){return v===null||v===undefined||v===''||typeof v==='string'&&Object.hasOwn(originLabels,v)}

@@ -34,7 +34,7 @@ export default function Operations(){
  const overdue=pending.filter(f=>new Date(f.due_at).getTime()<Date.now()).length;
  const visible=properties.filter(q=>(q.code+" "+q.title+" "+q.municipality+" "+q.neighborhood).toLowerCase().includes(search.toLowerCase()));
  return <><header><h1>INMOBILIARIA LM · Operaciones</h1><p>Inventario, interesados y próximos compromisos</p></header><main>
- <nav className="row"><a className="secondary" href="/">Directorio y expedientes</a><a className="secondary" href="/operaciones">Operaciones</a></nav>
+ <nav className="row"><a className="secondary" href="/hub">Directorio y expedientes</a><a className="secondary" href="/operaciones">Operaciones</a></nav>
  <section><h2>Resumen operativo</h2><div className="grid">
   <div><strong className="metric">{contacts.length}</strong><p>Contactos registrados (máximo 250 en la vista)</p></div>
   <div><strong className="metric">{available}</strong><p>Propiedades disponibles</p></div>

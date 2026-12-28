@@ -1,3 +1,4 @@
+import {actorName} from "@/lib/auth";
 import {NextRequest,NextResponse} from "next/server";
 import {createHash} from "node:crypto";
 import {db} from "@/lib/db";
@@ -33,7 +34,7 @@ export async function POST(req:NextRequest){
    if(!filename.trim()||!sheet.trim()||!Number.isSafeInteger(headerRow)||Number(headerRow)<1||!Number.isSafeInteger(rowCount)||Number(rowCount)<0||Number(rowCount)>15000||!Array.isArray(headers)||headers.length<1||headers.length>150||headers.some(v=>typeof v!=="string"||v.length>1000)||!obj(mapping)||(fileHash!==null&&(typeof fileHash!=="string"||!/^[a-f0-9]{64}$/i.test(fileHash))))return json({error:"Metadatos de hoja inválidos"},400);
    const clean:Record<string,number>={};
    for(const k of ["owner","status","task","propertyCode","propertyTitle","municipality","neighborhood","category","operation","price","propertyStatus"]){const n=mapping[k]??-1;if(!Number.isInteger(n)||Number(n)<-1||Number(n)>=headers.length)return json({error:"Mapa de columnas inválido"},400);clean[k]=Number(n)}
-   const q=await db().query("INSERT INTO excel_imports(filename,sheet_name,file_sha256,header_row,headers,mapping,row_count,created_by) VALUES($1,$2,$3,$4,$5::jsonb,$6::jsonb,$7,$8) RETURNING id,status,row_count,created_at",[filename,sheet,fileHash,headerRow,JSON.stringify(headers),JSON.stringify(clean),rowCount,process.env.ADMIN_USER||"admin"]);
+   const q=await db().query("INSERT INTO excel_imports(filename,sheet_name,file_sha256,header_row,headers,mapping,row_count,created_by) VALUES($1,$2,$3,$4,$5::jsonb,$6::jsonb,$7,$8) RETURNING id,status,row_count,created_at",[filename,sheet,fileHash,headerRow,JSON.stringify(headers),JSON.stringify(clean),rowCount,await actorName()]);
    return json({import:q.rows[0]},201);
   }
   if(action==="chunk"){
@@ -69,7 +70,7 @@ export async function POST(req:NextRequest){
     const count=await c.query("SELECT count(*)::int AS total FROM excel_import_rows WHERE import_id=$1",[id]);
     if(count.rows[0].total!==q.rows[0].row_count){await c.query("ROLLBACK");return json({error:"La cantidad de filas guardadas no coincide; la importación permanece incompleta.",expected:q.rows[0].row_count,stored:count.rows[0].total},409)}
     await c.query("UPDATE excel_imports SET status='ready',completed_at=now() WHERE id=$1",[id]);
-    await c.query("INSERT INTO activity_log(actor,action,details) VALUES($1,'excel.imported',$2::jsonb)",[process.env.ADMIN_USER||"admin",JSON.stringify({importId:id,rows:count.rows[0].total})]);
+    await c.query("INSERT INTO activity_log(actor,action,details) VALUES($1,'excel.imported',$2::jsonb)",[await actorName(),JSON.stringify({importId:id,rows:count.rows[0].total})]);
     await c.query("COMMIT");return json({ready:true,rows:count.rows[0].total});
    }catch(e){await c.query("ROLLBACK");throw e}finally{c.release()}
   }

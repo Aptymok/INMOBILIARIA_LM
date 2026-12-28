@@ -1,3 +1,4 @@
+import {actorName} from "@/lib/auth";
 import {NextRequest,NextResponse} from "next/server";
 import {db} from "@/lib/db";
 export const runtime="nodejs";
@@ -17,7 +18,7 @@ export async function PATCH(req:NextRequest,ctx:{params:Promise<{id:string}>}){
    await c.query("BEGIN");
    const q=await c.query("UPDATE marketing_campaigns SET status=$2,scheduled_at=CASE WHEN $2='scheduled' THEN $3 ELSE scheduled_at END,updated_at=now() WHERE id=$1 RETURNING id,title,status,scheduled_at,assigned_to",[id,status,date?.toISOString()||null]);
    if(!q.rows.length){await c.query("ROLLBACK");return json({error:"Campaña no encontrada"},404)}
-   await c.query("INSERT INTO activity_log(actor,action,details) VALUES($1,'campaign.status_updated',$2::jsonb)",[process.env.ADMIN_USER||"admin",JSON.stringify({campaignId:id,status})]);
+   await c.query("INSERT INTO activity_log(actor,action,details) VALUES($1,'campaign.status_updated',$2::jsonb)",[await actorName(),JSON.stringify({campaignId:id,status})]);
    await c.query("COMMIT");return json(q.rows[0]);
   }catch(e){await c.query("ROLLBACK");throw e}finally{c.release()}
  }catch{return json({error:"No se pudo actualizar la campaña"},503)}

@@ -1,0 +1,3 @@
+import {db} from '@/lib/db';import {json} from '@/lib/auth';
+export const runtime='nodejs';export const dynamic='force-dynamic';
+export async function GET(){try{const {rows}=await db().query(`SELECT l.id,l.title,l.description,l.area_m2,l.bedrooms,l.bathrooms,l.price_mxn,l.municipality,l.neighborhood,l.category,l.operation,l.published_at,(SELECT COALESCE(jsonb_agg(jsonb_build_object('id',f.id,'caption',f.caption,'edited',f.edited) ORDER BY f.created_at,f.id),'[]'::jsonb) FROM lm_listing_photos f WHERE f.listing_id=l.id) AS photos FROM lm_live_listings l ORDER BY published_at DESC LIMIT 100`);return json(rows)}catch{return json({error:'No se pudo consultar el catálogo'},503)}}

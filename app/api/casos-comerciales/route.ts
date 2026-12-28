@@ -1,3 +1,4 @@
+import {actorName} from "@/lib/auth";
 import {NextRequest,NextResponse} from "next/server";
 import {db} from "@/lib/db";
 export const runtime="nodejs";
@@ -46,7 +47,7 @@ export async function POST(req:NextRequest){
  const q=await c.query("SELECT revision FROM commercial_cases WHERE id=$1 FOR UPDATE",[id]);
  if(!q.rows.length||q.rows[0].revision!==expected){await c.query("ROLLBACK");return reply({error:"El caso cambió o ya no existe. Recarga antes de guardar."},409)}
  const revision=expected+1;
- await c.query("INSERT INTO commercial_case_revisions(case_id,revision,snapshot,actor) VALUES($1,$2,$3::jsonb,$4)",[id,revision,JSON.stringify(snapshot),process.env.ADMIN_USER||"admin"]);
+ await c.query("INSERT INTO commercial_case_revisions(case_id,revision,snapshot,actor) VALUES($1,$2,$3::jsonb,$4)",[id,revision,JSON.stringify(snapshot),await actorName()]);
  const updated=await c.query("UPDATE commercial_cases SET revision=$2,updated_at=now() WHERE id=$1 RETURNING id,revision,updated_at",[id,revision]);
  await c.query("COMMIT");return reply(updated.rows[0],201);
  }catch(e){await c.query("ROLLBACK");throw e}finally{c.release()}

@@ -50,9 +50,31 @@ jobs:
           LM_MCP_ENABLED: '1'
           LM_MCP_TEST: '1'
           LM_MCP_ORIGIN: http://127.0.0.1:3000
+          LM_PUBLIC_INTAKE_ENABLED: '1'
+          LM_SITE_METRICS_ENABLED: '1'
+          LM_PUBLIC_ORIGIN: 'https://example.invalid'
+          LM_PRIVACY_NOTICE_URL: https://example.invalid/privacy-ci
+          LM_PRIVACY_CONTROLLER: Responsable ficticio CI
+          LM_PRIVACY_ADDRESS: Domicilio ficticio CI
+          LM_PRIVACY_CONTACT: privacidad@example.invalid
+          LM_PRIVACY_VERSION: ci-v1
+          LM_PRIVACY_APPROVED: '1'
         run: |
           npm run start -- --hostname 127.0.0.1 > /tmp/lm-next.log 2>&1 &
           SERVER_PID=$!
           trap 'kill "$SERVER_PID" 2>/dev/null || true' EXIT
           node scripts/commercial-smoke.mjs || { cat /tmp/lm-next.log; exit 1; }
           node scripts/mcp-smoke.mjs || { cat /tmp/lm-next.log; exit 1; }
+          node scripts/auth-smoke.mjs || { cat /tmp/lm-next.log; exit 1; }
+          node scripts/capture-smoke.mjs || { cat /tmp/lm-next.log; exit 1; }
+          node scripts/workbook-smoke.mjs || { cat /tmp/lm-next.log; exit 1; }
+          node scripts/mcp-import-smoke.mjs || { cat /tmp/lm-next.log; exit 1; }
+          node scripts/categories-smoke.mjs || { cat /tmp/lm-next.log; exit 1; }
+          node scripts/intake-smoke.mjs || { cat /tmp/lm-next.log; exit 1; }
+          node scripts/listings-smoke.mjs || { cat /tmp/lm-next.log; exit 1; }
+          node scripts/import-contacts-smoke.mjs || { cat /tmp/lm-next.log; exit 1; }
+          node scripts/legal-smoke.mjs || { cat /tmp/lm-next.log; exit 1; }
+          node scripts/planner-smoke.mjs || { cat /tmp/lm-next.log; exit 1; }
+          node scripts/crm-metrics-smoke.mjs || { cat /tmp/lm-next.log; exit 1; }
+          node scripts/deals-smoke.mjs || { cat /tmp/lm-next.log; exit 1; }
+          node scripts/project-costs-smoke.mjs || { cat /tmp/lm-next.log; exit 1; }
