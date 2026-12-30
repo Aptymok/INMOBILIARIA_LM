@@ -36,6 +36,8 @@ jobs:
         run: npm install --no-audit --no-fund
       - name: Verificar tipos
         run: npx tsc --noEmit
+      - name: Verificar asociación WhatsApp sin acceso externo
+        run: node --experimental-strip-types scripts/whatsapp-account-probe.test.mjs
       - name: Compilar aplicación
         run: npm run build
       - name: Crear tablas de prueba

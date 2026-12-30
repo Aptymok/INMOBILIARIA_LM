@@ -1,0 +1,4 @@
+import {createHash} from 'node:crypto';
+export type InventoryFacts={property_status:string;property_price_mxn:string;property_operation:string;property_category:string;property_municipality:string;property_neighborhood:string|null;property_updated_at:string};
+export const approvalInventoryColumns='p.status AS property_status,p.price_mxn AS property_price_mxn,p.operation AS property_operation,p.category AS property_category,p.municipality AS property_municipality,p.neighborhood AS property_neighborhood,p.updated_at::text AS property_updated_at';
+export function inventoryVersion(f:InventoryFacts){return createHash('sha256').update(JSON.stringify([f.property_status,f.property_price_mxn,f.property_operation,f.property_category,f.property_municipality,f.property_neighborhood,f.property_updated_at])).digest('hex')}

@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';import {createHmac,randomUUID} from 'node:crypto';import pg from 'pg';
-const base='http://127.0.0.1:3000',basic='Basic '+Buffer.from(process.env.ADMIN_USER+':'+process.env.ADMIN_PASSWORD).toString('base64'),headers={Authorization:basic,Origin:base,'Content-Type':'application/json'},pool=new pg.Pool({connectionString:process.env.DATABASE_URL});const operationId=randomUUID(),pid='fixture-'+randomUUID();
+const base=process.env.LM_TEST_BASE_URL||'http://127.0.0.1:3000',basic='Basic '+Buffer.from(process.env.ADMIN_USER+':'+process.env.ADMIN_PASSWORD).toString('base64'),headers={Authorization:basic,Origin:base,'Content-Type':'application/json'},pool=new pg.Pool({connectionString:process.env.DATABASE_URL});const operationId=randomUUID(),pid='fixture-'+randomUUID();
 const get=path=>fetch(base+path,{headers});const post=(path,d,h=headers)=>fetch(base+path,{method:'POST',headers:h,body:typeof d==='string'?d:JSON.stringify(d)});
 try{
  for(const path of ['/comprar-casa','/vender-casa']){const r=await fetch(base+path);assert.equal(r.status,200);const h=await r.text();assert.ok(h.includes('Aguascalientes')&&h.includes('application/ld+json')&&h.includes('https://example.invalid'+path));assert.equal(r.headers.get('link'),'<https://example.invalid'+path+'>; rel="canonical"')}
@@ -7,7 +7,7 @@ try{
  assert.equal((await post('/api/contacts',{name:'CI Nombre 12345678901',phone:'',email:'ci@example.invalid'})).status,400);
  assert.equal((await post('/api/contacts',{name:'CI Nombre',phone:'correo@example.invalid',email:''})).status,400);
  assert.equal((await post('/api/contacts',{name:'CI Nombre',phone:'5512345678',email:'5512345678'})).status,400);
- assert.equal((await post('/api/intake',{name:'CI Nombre 12345678901',phone:'5512345678',categories:['comprador'],consent:true},{'Origin':base,'Content-Type':'application/json'})).status,400);
+ const intakeConfig=await (await fetch(base+'/api/intake')).json();assert.equal((await post('/api/intake',{name:'CI Nombre 12345678901',phone:'5512345678',categories:['comprador'],consent:true,noticeFingerprint:intakeConfig.noticeFingerprint,operationId:randomUUID()},{'Origin':base,'Content-Type':'application/json'})).status,400);
  const direction=await (await get('/api/direccion')).json();assert.ok(Array.isArray(direction.pending.projects));assert.ok(Array.isArray(direction.pending.followups));assert.ok(Array.isArray(direction.pending.contactIssues));
  assert.equal((await fetch(base+'/api/oportunidades')).status,401);
  const obs=new Date().toISOString(),exp=new Date(Date.now()+86400000).toISOString(),record={sourceUrl:'https://example.invalid/listing/'+operationId,observedAt:obs,expiresAt:exp,intent:'seller',classification:'owner_declared',title:'CI inmueble ficticio',zone:'CI Aguascalientes',priceMxn:123456,evidence:'Declaración ficticia de trato directo'};

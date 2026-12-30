@@ -13,10 +13,11 @@ try{
  property=(await response('/api/properties','POST',{code:'PROMO-'+randomUUID().slice(0,7),title:'Inmueble ficticio privado',municipality:'Aguascalientes',neighborhood:'Zona ficticia',category:'house',operation:'sale',price_mxn:1234000,notes:'PRIVADO-NO-EXPORTAR'},201)).id;
  listing=(await response('/api/listings','POST',{propertyId:property,title:'Casa pública ficticia',description:'Descripción ficticia',areaM2:'100',bedrooms:2,bathrooms:1},201)).id;
  let src=(await response(root,'GET',undefined,200)).listings.find(x=>x.id===listing);assert.equal(src.eligible,false);assert.ok(src.reason);
+ const publication=async()=>{const l=(await response('/api/listings','GET',undefined,200)).find(x=>x.id===listing);return {publish:true,confirmed:true,expectedRevision:l.revision,expectedInventoryVersion:l.inventoryVersion}};
  const op=randomUUID();const request={listingId:listing,channel:'instagram',promotionKind:'paid_candidate',expectedSourceVersion:'a'.repeat(64),scheduledAt:createdDate,operationId:op,confirmed:true,rightsConfirmed:true};
  await response(root,'POST',request,409);await response(root,'POST',{...request,channel:'whatsapp'},400);await response(root,'POST',request,401,{'Content-Type':'application/json',Origin:base});
  const png=await sharp({create:{width:32,height:32,channels:3,background:'#345678'}}).png().toBuffer();const form=new FormData();form.append('file',new Blob([png],{type:'image/png'}),'fixture.png');form.append('caption','Imagen ficticia editada');form.append('edited','true');form.append('confirmed','true');const uploaded=await fetch(base+'/api/listings/'+listing+'/photos',{method:'POST',headers:{Authorization:basic,Origin:base},body:form});assert.equal(uploaded.status,201,await uploaded.clone().text());const photo=await uploaded.json();
- await response('/api/listings/'+listing,'PATCH',{publish:true,confirmed:true},200);
+ await response('/api/listings/'+listing,'PATCH',await publication(),200);
  src=(await response(root,'GET',undefined,200)).listings.find(x=>x.id===listing);assert.equal(src.eligible,true);assert.equal(src.photoCount,1);assert.match(src.version,/^[a-f0-9]{64}$/);
  request.expectedSourceVersion=src.version;
  await response(root,'POST',{...request,rightsConfirmed:false},400);
@@ -31,7 +32,7 @@ try{
  await response(root+'/'+promotionId,'PATCH',change('approve'),200);
  await response(root+'/'+promotionId,'PATCH',change('approve',{confirmed:false}),400);
  await response(root+'/'+promotionId,'PATCH',change('schedule',{scheduledAt:laterDate}),200);
- const plan=await response(root+'/'+promotionId,'PATCH',change('export'),200);assert.equal(plan.channel,'instagram');assert.equal(plan.media.length,1);assert.equal(plan.media[0].sha256,photo.sha256);assert.equal(plan.media[0].url,'https://example.invalid/api/public/listings/'+listing+'/photos/'+photo.id);assert.equal(plan.media[0].edited,true);assert.ok(plan.note.includes('No se transfirió'));assert.equal(plan.scheduledAt,laterDate);
+ const plan=await response(root+'/'+promotionId,'PATCH',change('export'),200);assert.equal(plan.channel,'instagram');assert.equal(plan.media.length,1);assert.equal(plan.media[0].sha256,photo.sha256);assert.equal(plan.media[0].url,'https://example.invalid/api/public/listings/'+listing+'/photos/'+photo.id);assert.equal(plan.media[0].edited,true);assert.equal(plan.media[0].jpegUrl,plan.media[0].url+'?format=jpeg');assert.ok(plan.note.includes('No se transfirió'));assert.equal(plan.scheduledAt,laterDate);
  await response(root+'/'+promotionId,'PATCH',change('publish'),400);
  await response(root+'/'+promotionId,'PATCH',change('send'),400);
  const tt=await response(root,'POST',{...request,operationId:randomUUID(),channel:'tiktok',promotionKind:'organic'},201);tiktokId=tt.id;
@@ -49,7 +50,7 @@ try{
  await response('/api/properties/'+property,'PATCH',{status:'reserved'},200);item=(await response(root,'GET',undefined,200)).promotions.find(x=>x.id===promotionId);assert.equal(item.fresh,false);assert.equal(item.content,null);const staleTikTok=(await response(root,'GET',undefined,200)).promotions.find(x=>x.id===tiktokId);assert.equal(staleTikTok.videoBrief,null);await response(root+'/'+tiktokId,'PATCH',change('export'),409);await response(root+'/'+promotionId,'PATCH',change('export'),409);await response(root+'/'+promotionId,'PATCH',change('schedule',{scheduledAt:laterDate}),409);await response(root,'POST',{...request,operationId:randomUUID()},409);
  await response(root+'/'+promotionId,'PATCH',change('pause'),200);
  // A relisted property produces a new source version; do not revive stale copy.
- await response('/api/properties/'+property,'PATCH',{status:'available'},200);await response('/api/listings/'+listing,'PATCH',{publish:true,confirmed:true},200);
+ await response('/api/properties/'+property,'PATCH',{status:'available'},200);await response('/api/listings/'+listing,'PATCH',await publication(),200);
  const fresh=(await response(root,'GET',undefined,200)).listings.find(x=>x.id===listing);assert.equal(fresh.eligible,true);assert.notEqual(fresh.version,src.version);
  const second=await response(root,'POST',{...request,operationId:randomUUID(),expectedSourceVersion:fresh.version,channel:'facebook',promotionKind:'organic'},201);secondId=second.id;
  // Change inventory price even if listing still marked published: no stale approval.
