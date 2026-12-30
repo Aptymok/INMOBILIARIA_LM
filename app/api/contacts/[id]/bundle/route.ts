@@ -1,13 +1,15 @@
-import {NextResponse} from "next/server";
+import {NextRequest,NextResponse} from "next/server";
 import {PDFDocument,StandardFonts,rgb} from "pdf-lib";
 import {db} from "@/lib/db";
 import {validUuid} from "@/lib/validation";
+import {requireDirector,privateBinary,routeFailure,sha256} from "@/lib/documents";
 export const runtime="nodejs";export const dynamic="force-dynamic";
 const readable=(s:string)=>s.normalize("NFD").replace(/[\u0300-\u036f]/g,"").replace(/[^\x20-\x7e]/g,"?");
-export async function GET(_req:Request,{params}:{params:Promise<{id:string}>}){
+export async function GET(req:NextRequest,{params}:{params:Promise<{id:string}>}){
  const {id}=await params;
  if(!validUuid(id))return new NextResponse("Identificador inválido",{status:400});
  try{
+ await requireDirector(req);
  const c=await db().query("SELECT name,kind,status,created_at FROM contacts WHERE id=$1",[id]);
  if(!c.rows.length)return new NextResponse("Contacto no encontrado",{status:404});
  const q=await db().query("SELECT filename,mime_type,size_bytes,sha256,file_bytes,reviewed_at FROM documents WHERE contact_id=$1 ORDER BY created_at,id",[id]);
@@ -30,6 +32,7 @@ export async function GET(_req:Request,{params}:{params:Promise<{id:string}>}){
  }
  for(const d of q.rows){
   const bytes=new Uint8Array(d.file_bytes);
+  if(d.file_bytes.length!==d.size_bytes||sha256(d.file_bytes)!==d.sha256){omitted++;continue;}
   try{
    if(d.mime_type==="application/pdf"){
     const source=await PDFDocument.load(bytes,{ignoreEncryption:false});
@@ -40,12 +43,12 @@ export async function GET(_req:Request,{params}:{params:Promise<{id:string}>}){
     const p=output.addPage([595,842]);const maxW=515,maxH=750;const ratio=Math.min(maxW/im.width,maxH/im.height);
     p.drawImage(im,{x:(595-im.width*ratio)/2,y:(842-im.height*ratio)/2,width:im.width*ratio,height:im.height*ratio});included++;
    }else{omitted++;}
-  }catch(e){console.error("No se pudo incorporar un archivo",d.filename,e);omitted++;}
+  }catch(e){console.error("No se pudo incorporar un archivo por incompatibilidad de formato");omitted++;}
  }
  const notice=output.addPage([595,842]);
  const lines=["CONSTANCIA DE ALCANCE","Este PDF es una compilacion de consulta, no acredita autenticidad legal.","Los originales permanecen almacenados por separado.","Archivos incorporados: "+included+". Archivos no incorporados: "+omitted+".","Los archivos WebP y PDF no compatibles requieren tratamiento manual.","Verificar firmas, identidad, validez y completitud antes de usarlo."];
  lines.forEach((l,i)=>notice.drawText(readable(l),{x:42,y:782-i*28,size:i?11:16,font,color:rgb(.12,.18,.29)}));
  const pdf=await output.save();
- return new NextResponse(new Uint8Array(pdf),{headers:{"Content-Type":"application/pdf","Content-Disposition":'attachment; filename="expediente-borrador.pdf"',"Cache-Control":"no-store"}});
- }catch(e){console.error(e);return new NextResponse("No se pudo crear el borrador documental",{status:500});}
+ return privateBinary(new Uint8Array(pdf),"application/pdf","expediente-borrador.pdf");
+ }catch(e){return routeFailure(e,"No se pudo crear el borrador documental");}
 }

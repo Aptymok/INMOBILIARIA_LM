@@ -87,3 +87,8 @@ jobs:
           node scripts/project-costs-smoke.mjs || { cat /tmp/lm-next.log; exit 1; }
           node scripts/individual-mcp-smoke.mjs || { cat /tmp/lm-next.log; exit 1; }
           node scripts/channel-smoke.mjs || { cat /tmp/lm-next.log; exit 1; }
+          node scripts/integraciones-smoke.mjs || { cat /tmp/lm-next.log; exit 1; }
+          node scripts/dossier-transfer-smoke.mjs || { cat /tmp/lm-next.log; exit 1; }
+          node scripts/communications-workflow-smoke.mjs || { cat /tmp/lm-next.log; exit 1; }
+          node scripts/listing-promotions-smoke.mjs || { cat /tmp/lm-next.log; exit 1; }
+          node scripts/communication-catalogue-smoke.mjs || { cat /tmp/lm-next.log; exit 1; }

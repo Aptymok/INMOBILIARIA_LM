@@ -18,4 +18,4 @@ export async function middleware(req:NextRequest){
  headers.set('x-lm-actor',actor.username);headers.set('x-lm-role',actor.role);if(actor.id)headers.set('x-lm-user-id',actor.id);
  const res=NextResponse.next({request:{headers}});res.headers.set('Cache-Control','no-store');res.headers.set('X-Robots-Tag','noindex, nofollow');return res;
 }
-export const config={runtime:'nodejs',matcher:['/((?!_next/static|_next/image|favicon.ico|lm-fonts/|lm-icon.svg).*)']};
+export const config={runtime:'nodejs',matcher:['/((?!_next/static|_next/image|favicon.ico|lm-fonts/|lm-icon.svg|api/documents$|api/documents/uploads(?:/[^/]+)?$).*)']};

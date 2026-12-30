@@ -1,0 +1,13 @@
+import assert from 'node:assert/strict';import {randomUUID} from 'node:crypto';import pg from 'pg';
+const base=process.env.LM_TEST_BASE||'http://127.0.0.1:3000',headers={Authorization:'Basic '+Buffer.from(process.env.ADMIN_USER+':'+process.env.ADMIN_PASSWORD).toString('base64'),Origin:base,'Content-Type':'application/json'};
+const pool=new pg.Pool({connectionString:process.env.DATABASE_URL}),id=randomUUID(),zone='CI zone '+id,source='https://example.invalid/rent/'+id;
+const get=path=>fetch(base+path,{headers}),post=(path,body)=>fetch(base+path,{headers,method:'POST',body:JSON.stringify(body)});
+try{
+ const prop=(await pool.query("INSERT INTO properties(code,title,municipality,neighborhood,category,operation,price_mxn) VALUES($1,'CI synthetic housing','CI city',$2,'house','rent',1000) RETURNING id",[id,zone])).rows[0].id;
+ const published=(await pool.query("INSERT INTO lm_public_listings(property_id,title,price_mxn,municipality,neighborhood,category,operation,status,created_by,published_at) VALUES($1,'CI published rental',1000,'CI city',$2,'house','rent','published','CI',now()) RETURNING id",[prop,zone])).rows[0].id;
+ const observe=await post('/api/oportunidades',{operationId:id,confirmed:true,record:{sourceUrl:source,observedAt:new Date().toISOString(),expiresAt:new Date(Date.now()+86400000).toISOString(),intent:'renter',classification:'renter_declared',title:'CI renter request',zone,priceMxn:null,evidence:'Synthetic test only'}});
+ assert.equal(observe.status,201,await observe.clone().text());const candidate=(await(await get('/api/oportunidades')).json()).find(x=>x.sourceUrl===source);assert.ok(candidate);
+ const suggestion='/api/oportunidades/'+candidate.id+'/suggestion';const s=await get(suggestion);assert.equal(s.status,200,await s.clone().text());const matched=await s.json();assert.equal(matched.sent,false);assert.equal(matched.matchedOptions.length,1);assert.ok(matched.body.includes('CI published rental'));assert.ok(matched.body.includes('/propiedad/'+published));
+ await pool.query("UPDATE properties SET status='reserved' WHERE id=$1",[prop]);const noMatch=await(await get(suggestion)).json();assert.deepEqual(noMatch.matchedOptions,[]);assert.ok(!noMatch.body.includes('CI published rental'));
+ console.log('OK private rental proposal references only the current published, available property; reservation removes it.');
+}finally{await pool.query('DELETE FROM lm_public_listings WHERE property_id IN (SELECT id FROM properties WHERE code=$1)',[id]);await pool.query('DELETE FROM properties WHERE code=$1',[id]);await pool.query('DELETE FROM lm_import_deposits WHERE operation_id=$1',[id]);await pool.end()}

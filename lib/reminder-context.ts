@@ -1,0 +1,15 @@
+import {db} from './db';import type {PoolClient} from 'pg';
+type Queryable=Pick<PoolClient,'query'>;
+export type DraftSource={kind:'followup'|'deal'|'dossier';id:string;fingerprint:string;customerFacingReference?:string};
+export async function readDraftSource(c:Queryable,contactId:string,kind:'followup'|'deal'|'dossier',id:string):Promise<DraftSource|null>{
+ if(kind==='followup'){const q=await c.query("SELECT f.id,f.status,f.due_at,f.subject,f.updated_at,c.owner_user_id FROM followups f JOIN contacts c ON c.id=f.contact_id WHERE f.id=$1 AND f.contact_id=$2 AND f.status='pending' FOR SHARE OF f,c",[id,contactId]);if(!q.rowCount)return null;const r=q.rows[0];return {kind,id,fingerprint:JSON.stringify([r.status,r.due_at,r.subject,r.updated_at,r.owner_user_id])}}
+ if(kind==='dossier'){const q=await c.query("SELECT i.id,i.status,i.due_at,i.label,i.updated_at,i.responsible_party,d.revision FROM lm_dossier_items i JOIN lm_dossiers d ON d.id=i.dossier_id WHERE i.id=$1 AND d.contact_id=$2 AND d.status='open' AND i.responsible_party='client' AND i.status='pending' AND i.due_at IS NOT NULL FOR SHARE OF i,d",[id,contactId]);if(!q.rowCount)return null;const r=q.rows[0];return {kind,id,fingerprint:JSON.stringify([r.status,r.due_at,r.label,r.updated_at,r.responsible_party,r.revision])}}
+ const q=await c.query('SELECT id,stage,updated_at,property_id FROM lm_deals WHERE id=$1 AND contact_id=$2 FOR SHARE',[id,contactId]);if(!q.rowCount)return null;const r=q.rows[0];return {kind,id,fingerprint:JSON.stringify([r.stage,r.updated_at,r.property_id])};
+}
+export async function listReminderContext(contactId:string){
+ const q=await db().query("SELECT f.id,f.subject,f.status,f.due_at,u.display_name AS owner FROM followups f JOIN contacts c ON c.id=f.contact_id LEFT JOIN lm_users u ON u.id=c.owner_user_id WHERE f.contact_id=$1 AND f.status='pending' ORDER BY f.due_at LIMIT 80",[contactId]);
+ const deals=await db().query('SELECT d.id,d.stage,d.updated_at,p.title AS property_title,u.display_name AS owner FROM lm_deals d JOIN contacts c ON c.id=d.contact_id JOIN properties p ON p.id=d.property_id LEFT JOIN lm_users u ON u.id=c.owner_user_id WHERE d.contact_id=$1 ORDER BY d.updated_at DESC LIMIT 50',[contactId]);
+ const tasks=await db().query("SELECT t.id,t.title,t.status,t.due_at,p.title AS project_title,u.display_name AS owner FROM lm_project_tasks t JOIN lm_projects p ON p.id=t.project_id LEFT JOIN lm_users u ON u.id=t.assignee_id WHERE p.contact_id=$1 AND p.status<>'complete' AND t.status<>'done' AND t.due_at IS NOT NULL ORDER BY t.due_at LIMIT 80",[contactId]);
+ const dossier=await db().query("SELECT i.id,i.label,i.status,i.due_at,d.title AS dossier_title FROM lm_dossier_items i JOIN lm_dossiers d ON d.id=i.dossier_id WHERE d.contact_id=$1 AND d.status='open' AND i.responsible_party='client' AND i.status='pending' AND i.due_at IS NOT NULL ORDER BY i.due_at LIMIT 80",[contactId]);
+ return {followups:q.rows,deals:deals.rows,internalTasks:tasks.rows,dossierItems:dossier.rows}; // Internal tasks never supply outbound client templates.
+}
