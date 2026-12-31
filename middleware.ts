@@ -8,7 +8,7 @@ export async function middleware(req:NextRequest){
  if(publicPage){const res=NextResponse.next();const origin=process.env.LM_PUBLIC_ORIGIN;try{if(origin&&new URL(origin).origin===origin&&new URL(origin).protocol==='https:')res.headers.set('Link','<'+origin+path+'>; rel="canonical"')}catch{}return res}
  if(/^\/propiedad\/[0-9a-f-]{36}$/i.test(path)||path==='/sitemap.xml'||path==='/robots.txt'||path==='/api/public/events'||path==='/api/public/listings'||/^\/api\/public\/listings\/[0-9a-f-]{36}\/photos\/[0-9a-f-]{36}$/i.test(path))return NextResponse.next();
  if(path==='/login'){const response=NextResponse.next();response.headers.set('X-Robots-Tag','noindex, nofollow');return response}
- if(['/api/whatsapp/webhook','/api/mcp','/api/mcp/register','/api/mcp/authorize','/api/mcp/token','/api/mcp/resource-metadata','/api/mcp/server-metadata','/login','/api/auth/login','/api/auth/logout','/','/api/intake','/privacidad','/condiciones','/cookies','/datos','/soporte'].includes(path))return NextResponse.next();
+ if(['/api/facebook/webhook','/api/whatsapp/webhook','/api/mcp','/api/mcp/register','/api/mcp/authorize','/api/mcp/token','/api/mcp/resource-metadata','/api/mcp/server-metadata','/login','/api/auth/login','/api/auth/logout','/','/api/intake','/privacidad','/condiciones','/cookies','/datos','/soporte'].includes(path))return NextResponse.next();
  let actor;try{actor=await actorFromRequest(req)}catch{return json({error:'No se pudo verificar la sesión. Comprueba la base de datos.'},503)}
  if(!actor)return new NextResponse('Autenticación requerida. Acceso individual: /login',{status:401,headers:{'WWW-Authenticate':'Basic realm="Inmobiliaria LM"','Cache-Control':'no-store'}});
  const advisorPaths=['/mi-trabajo','/api/mi-trabajo','/api/mi-trabajo/tasks'];

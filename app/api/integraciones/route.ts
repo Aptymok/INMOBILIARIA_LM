@@ -1,5 +1,6 @@
 import { requestActor, json } from '@/lib/auth';
 import { intakeConfig } from '@/lib/intake';
+import {facebookStatus} from '@/lib/facebook-inbox';
 import { waStatus } from '@/lib/whatsapp';
 export const dynamic = 'force-dynamic';
 export const runtime = 'nodejs';
@@ -34,6 +35,7 @@ export async function GET() {
         providerVerified:false,
         verificationMeaning:'La presencia de variables no acredita conexión ni recepción. Usa la verificación de cuenta y un mensaje de prueba autorizado.'
       },
+      facebook:facebookStatus(),
       email:{manualDrafts:true,providerConnected:false},
       social:{manualDrafts:true,providerConnected:false},
       metaBusinessAgent:{connectedToLM:false,eligibility:'NO_VERIFICADA',externalAgentState:'NO_VERIFICADO',externalRoutingChanged:false},

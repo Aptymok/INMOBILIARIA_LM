@@ -1,0 +1,7 @@
+import {NextRequest} from 'next/server';
+import {requestActor,json,sameOrigin} from '@/lib/auth';
+import {facebookStatus,listPageInbox,savePageDraft,reviewPageDraft,PageKind} from '@/lib/facebook-inbox';
+export const runtime='nodejs';export const dynamic='force-dynamic';
+const kind=(v:unknown):PageKind|null=>v==='message'||v==='comment'?v:null;
+export async function GET(req:NextRequest){try{if((await requestActor()).role!=='director')return json({error:'No autorizado'},403);const k=kind(req.nextUrl.searchParams.get('kind'));if(!k)return json({status:facebookStatus()});return json(await listPageInbox(k))}catch(e){return json({error:e instanceof Error&&e.message.length<150?e.message:'No se pudo consultar la bandeja'},409)}}
+export async function POST(req:NextRequest){if(!sameOrigin(req))return json({error:'Origen no autorizado'},403);try{const a=await requestActor();if(a.role!=='director')return json({error:'No autorizado'},403);const raw=await req.text();if(raw.length>8000)return json({error:'Solicitud extensa'},413);const d=JSON.parse(raw),k=kind(d.kind);if(!k)return json({error:'Canal inválido'},400);if(d.action==='draft')return json(await savePageDraft(k,d,a.username),201);if(d.action==='review')return json(await reviewPageDraft(k,d.id,a.username,d.confirmed),200);return json({error:'Acción no disponible; no hay envío por API'},400)}catch(e){return json({error:e instanceof Error&&e.message.length<150?e.message:'No se pudo completar'},400)}}

@@ -68,6 +68,13 @@ jobs:
           LM_WHATSAPP_VERIFY_TOKEN: ci-only-fictitious-verify-token-123
           LM_WHATSAPP_ENABLED: '1'
           LM_WHATSAPP_SEND_ENABLED: '0'
+          LM_FACEBOOK_PAGE_ID: '123456789012345'
+          LM_FACEBOOK_PAGE_TOKEN: ci-fake-never-sent
+          LM_FACEBOOK_APP_SECRET: ci-facebook-fictitious-secret
+          LM_FACEBOOK_VERIFY_TOKEN: ci-facebook-fictitious-verify-token
+          LM_FACEBOOK_MESSENGER_ENABLED: '1'
+          LM_FACEBOOK_COMMENTS_ENABLED: '1'
+          LM_FACEBOOK_MCP_ENABLED: '1'
         run: |
           npm run start -- --hostname 127.0.0.1 > /tmp/lm-next.log 2>&1 &
           SERVER_PID=$!
@@ -88,9 +95,17 @@ jobs:
           node scripts/deals-smoke.mjs || { cat /tmp/lm-next.log; exit 1; }
           node scripts/project-costs-smoke.mjs || { cat /tmp/lm-next.log; exit 1; }
           node scripts/individual-mcp-smoke.mjs || { cat /tmp/lm-next.log; exit 1; }
+          node scripts/facebook-inbox-smoke.mjs || { cat /tmp/lm-next.log; exit 1; }
           node scripts/channel-smoke.mjs || { cat /tmp/lm-next.log; exit 1; }
           node scripts/integraciones-smoke.mjs || { cat /tmp/lm-next.log; exit 1; }
           node scripts/dossier-transfer-smoke.mjs || { cat /tmp/lm-next.log; exit 1; }
           node scripts/communications-workflow-smoke.mjs || { cat /tmp/lm-next.log; exit 1; }
           node scripts/listing-promotions-smoke.mjs || { cat /tmp/lm-next.log; exit 1; }
           node scripts/communication-catalogue-smoke.mjs || { cat /tmp/lm-next.log; exit 1; }
+          export LM_TEST_FACEBOOK_BINDING_FILE=/tmp/lm-facebook-binding-ci.json
+          node scripts/facebook-page-binding-smoke.mjs issue || { cat /tmp/lm-next.log; exit 1; }
+          LM_FACEBOOK_PAGE_ID=987654321098765 npm run start -- --hostname 127.0.0.1 --port 3001 > /tmp/lm-next-page2.log 2>&1 &
+          SECOND_PID=$!
+          trap 'kill "$SERVER_PID" "$SECOND_PID" 2>/dev/null || true; rm -f "$LM_TEST_FACEBOOK_BINDING_FILE"' EXIT
+          for i in $(seq 1 60); do if curl --max-time 2 -fsS http://127.0.0.1:3001/login >/dev/null 2>&1; then break; fi; sleep 1; done
+          LM_FACEBOOK_PAGE_ID=987654321098765 LM_TEST_BASE=http://127.0.0.1:3001 node scripts/facebook-page-binding-smoke.mjs verify || { cat /tmp/lm-next-page2.log; exit 1; }
